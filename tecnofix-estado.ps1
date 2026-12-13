@@ -34,9 +34,9 @@ function Get-OptimizationPending {
     # Intermediate level tweaks, read from the engine catalog.
     $system=if ([Environment]::OSVersion.Version.Build -ge 22000) {'11'} else {'10'}
     foreach ($tweak in @(& (Join-Path $PSScriptRoot 'tecnofix.ps1') -ListTweaks)) {
-        if ($tweak.Rank -gt 2 -or ($tweak.Os -and $tweak.Os -ne $system)) { continue }
+        # Tweaks that uninstall apps are not pending work: on a PC in use they are chosen in the list.
+        if ($tweak.Rank -gt 2 -or $tweak.Appx -or ($tweak.Os -and $tweak.Os -ne $system)) { continue }
         $missing=@($tweak.Reg | Where-Object { (-not $_.Os -or $_.Os -eq $system) -and -not (Test-Value $_.Path $_.Name $_.Value) }).Count
-        foreach ($name in $tweak.Appx) { try { if (Get-AppxPackage -Name $name -ErrorAction Stop | Where-Object { -not $_.NonRemovable }) { $missing++ } } catch { $missing++ } }
         if ($missing) { $pending+=$tweak.Name }
     }
     $run=Get-Item -LiteralPath 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue
@@ -115,6 +115,10 @@ function Get-TecnofixPlan {
     $od=Test-OneDriveInstalled; $moved=Test-OneDriveRedirect
     $detail=if ($od -and (Test-OneDriveLinked)) {'Instalado, con una cuenta vinculada'} elseif ($od) {'Instalado, sin cuenta'} elseif ($moved) {'Desinstalado, pero hay carpetas que apuntan a OneDrive'} else {'No esta instalado'}
     [pscustomobject]@{Key='OneDrive';Id='';Paso='Quitar OneDrive';Listo=(-not $od -and -not $moved);Detalle=$detail}
+    $left=@(foreach ($name in @(& (Join-Path $PSScriptRoot 'tecnofix.ps1') -ListTweaks | ForEach-Object { $_.Appx })) {
+        try { if (Get-AppxPackage -Name $name -ErrorAction Stop | Where-Object { -not $_.NonRemovable }) { $name } } catch { }
+    }).Count
+    if ($left) { [pscustomobject]@{Key='Apps';Id='';Paso='Apps de Windows que sobran';Listo=$true;Detalle="$left instaladas (Programas > Quitar programas)"} }
     $mib=Get-OldTempMiB
     [pscustomobject]@{Key='Cleanup';Id='';Paso='Temporales';Listo=($mib -lt 50);Detalle="$mib MiB de mas de 48 h"}
 }

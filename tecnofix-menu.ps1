@@ -97,7 +97,7 @@ function Test-LinkedOneDrive {
     return [bool]((Test-OneDriveInstalled) -and (Test-OneDriveLinked))
 }
 # On a PC in use the Windows apps are removed only from the marked list, never by the optimisation.
-function Get-InUseTweaks { @(& $engine -ListTweaks | Where-Object { $_.Rank -le 2 -and $_.Id -ne 'appsfabrica' } | ForEach-Object Id) }
+function Get-InUseTweaks { @(& $engine -ListTweaks | Where-Object { $_.Rank -le 2 -and -not $_.Appx } | ForEach-Object Id) }
 function Restart-Question { Yes 'Reiniciar automaticamente si hace falta (guardar documentos, conectar el cargador)' $true }
 function Start-Plan([string[]]$Lines) {
     Write-Host "`nSe va a ejecutar, en este orden:" -ForegroundColor Cyan
@@ -221,8 +221,8 @@ function Show-Plan {
     . (Join-Path $PSScriptRoot 'tecnofix-estado.ps1')
     $plan=@(Get-TecnofixPlan)
     foreach ($item in $plan) {
-        $mark=if ($item.Listo) {'LISTO    '} else {'PENDIENTE'}
-        Write-Host ("  {0}  {1,-32} {2}" -f $mark,$item.Paso,$item.Detalle) -ForegroundColor $(if ($item.Listo) {'Green'} else {'Yellow'})
+        $mark=if ($item.Key -eq 'Apps') {'OPCIONAL '} elseif ($item.Listo) {'LISTO    '} else {'PENDIENTE'}
+        Write-Host ("  {0}  {1,-32} {2}" -f $mark,$item.Paso,$item.Detalle) -ForegroundColor $(if ($item.Key -eq 'Apps') {'Gray'} elseif ($item.Listo) {'Green'} else {'Yellow'})
     }
     return $plan
 }
