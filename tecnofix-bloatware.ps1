@@ -24,7 +24,9 @@ $windowsJunk=@('Microsoft.SkypeApp','Microsoft.Office.OneNote','MicrosoftTeams',
 # Useful to some people: listed unmarked.
 $windowsOptional=@('Microsoft.ZuneMusic','Microsoft.XboxGamingOverlay','Microsoft.MicrosoftStickyNotes','Microsoft.WindowsSoundRecorder','Microsoft.WindowsAlarms')
 # Parts of Windows and hardware panels: never listed.
-$storeKeep='^(Microsoft\.(WindowsStore|StorePurchaseApp|DesktopAppInstaller|Winget\.|WindowsCalculator|Windows\.Photos|WindowsCamera|WindowsNotepad|Paint$|ScreenSketch|WindowsTerminal|SecHealthUI|MicrosoftEdge|XboxIdentityProvider|XboxSpeechToTextOverlay|Xbox\.TCUI|GamingServices|LanguageExperiencePack|WidgetsPlatformRuntime|StartExperiencesApp|ApplicationCompatibilityEnhancements|OfficePushNotificationUtility|Office\.ActionsServer|VCLibs|NET\.|UI\.Xaml|WindowsAppRuntime)|Microsoft\..*Extensions?$|MicrosoftWindows\.|MicrosoftCorporationII\.(QuickAssist|WinAppRuntime)|Windows\.)|realtek|fortemedia|dolby|nahimic|waves|maxxaudio|conexant|cirrus|nvidia|radeon|advancedmicrodevices|appup\.|intel|synaptics|elanmicro|thunderbolt|printer|scanner|quickpanel|acersense|lenovocompanion|lenovosettings|dellupdate|asuspcassistant'
+$storeKeep='^(Microsoft\.(WindowsStore|StorePurchaseApp|DesktopAppInstaller|Winget\.|WindowsCalculator|Windows\.Photos|WindowsCamera|WindowsNotepad|Paint$|ScreenSketch|WindowsTerminal|SecHealthUI|MicrosoftEdge|XboxIdentityProvider|XboxSpeechToTextOverlay|Xbox\.TCUI|GamingServices|LanguageExperiencePack|OneDrive|Surface|WidgetsPlatformRuntime|StartExperiencesApp|ApplicationCompatibilityEnhancements|OfficePushNotificationUtility|Office\.ActionsServer|VCLibs|NET\.|UI\.Xaml|WindowsAppRuntime)|Microsoft\..*Extensions?$|MicrosoftWindows\.|MicrosoftCorporationII\.(QuickAssist|WinAppRuntime)|Windows\.)|realtek|fortemedia|dolby|nahimic|waves|maxxaudio|conexant|cirrus|nvidia|radeon|advancedmicrodevices|appup\.|intel|synaptics|elanmicro|thunderbolt|printer|scanner|quickpanel|acersense|lenovocompanion|lenovosettings|dellupdate|asuspcassistant'
+# Makers' update, diagnostic and keyboard tools.
+$storeTools='care ?center|command ?update|diagnostic|screen ?pad|lenovo ?utility|\bupdate\b'
 # Preinstalled means provisioned for every account; what the user installed from the Store is not.
 function Get-Provisioned {
     $map=@{}
@@ -39,10 +41,14 @@ function Get-StoreGroup([string]$Name,[bool]$Preinstalled) {
     $tested=if ($Name -match '^(Microsoft|Windows)') { $Name } else { $Name -replace 'windows','' }
     $group=Get-Group $tested
     if ($group -eq 'Antivirus') { return $group }
-    if ($Name -match $storeKeep -or $group -eq 'Proteger') { return 'Proteger' }
+    # Package names are written together ("AcerCareCenter"): also test them split into words.
+    $words=$tested -creplace '(?<=[a-z])(?=[A-Z])',' '
+    if ($Name -match $storeKeep -or $group -eq 'Proteger' -or $words -match $keep -or $words -match $storeTools) { return 'Proteger' }
     if ($group -ne 'Otro') { return $group }
-    if ($Preinstalled) { return 'Preinstalada' }
-    return 'Otro'
+    # Unknown apps are removed on their own only when they are Microsoft's; a maker's may be needed.
+    if (-not $Preinstalled) { return 'Otro' }
+    if ($Name -match '^(Microsoft\.|MicrosoftCorporationII\.|Clipchamp\.)') { return 'Preinstalada' }
+    return 'Fabricante'
 }
 function Get-Group([string]$Name) {
     if ($Name -match $antivirus) { return 'Antivirus' }
@@ -166,6 +172,9 @@ if (-not $ListOnly) {
 }
 Say "`nRevisando programas preinstalados..." Cyan
 $all=@(Get-Installed)
+if ($ListOnly -and -not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Say 'Simulacion sin permisos de administrador: no se puede saber que apps vienen preinstaladas; la lista real puede incluir mas.' Yellow
+}
 if ($Auto) {
     $signedIn=Test-OfficeSignIn
     $report=@()
@@ -183,6 +192,12 @@ if ($Auto) {
         $report+=[pscustomobject]@{Name=$item.Name;State=$state}
     }
     if (-not $targets.Count) { Say 'No hay nada que quitar de forma automatica.' Green }
+    $unknown=@($all | Where-Object Group -eq 'Fabricante')
+    if ($unknown.Count) {
+        $text="revisar en Programas > Quitar programas: $(($unknown | ForEach-Object Name) -join ', ')"
+        Say "  Apps del fabricante sin clasificar: $text" Yellow
+        $report+=[pscustomobject]@{Name="$($unknown.Count) apps del fabricante sin clasificar";State=$text}
+    }
     if ($PassThru) { return $report }
     if ($PauseAtEnd) { [void](Read-Host 'Enter para continuar') }
     exit 0
@@ -193,6 +208,7 @@ $sections=@(
     @('Antivirus','Antivirus'),
     @('Windows','Apps de Windows que sobran'),
     @('Preinstalada','Otras apps preinstaladas'),
+    @('Fabricante','Apps del fabricante sin clasificar (sin marcar)'),
     @('Sobra','Juegos y promociones'),
     @('Social','Redes y entretenimiento'),
     @('Extra','Extras del fabricante'),
@@ -203,7 +219,7 @@ $list=@()
 foreach ($section in $sections) {
     foreach ($item in @($all | Where-Object Group -eq $section[0] | Sort-Object Name)) {
         $note=if ($section[0] -eq 'OfficeFabrica' -and $signedIn) {'  (HAY UNA CUENTA INICIADA: puede estar pagado)'} else {''}
-        $list+=[pscustomobject]@{Text=("{0}  {1}{2}" -f $item.Name,$item.Publisher,$note);Group=$section[1];Checked=($section[0] -notin @('Otro','WindowsOpcional'));Help=$(if ("$($item.Name)" -match 'OneNote') {'OneNote: las notas locales que no esten sincronizadas se pierden.'} elseif ("$($item.Name)" -match 'OutlookForWindows|communicationsapps') {'Si el cliente usa este programa de correo, desmarcarlo.'} else {''});Item=$item}
+        $list+=[pscustomobject]@{Text=("{0}  {1}{2}" -f $item.Name,$item.Publisher,$note);Group=$section[1];Checked=($section[0] -notin @('Otro','WindowsOpcional','Fabricante'));Help=$(if ("$($item.Name)" -match 'OneNote') {'OneNote: las notas locales que no esten sincronizadas se pierden.'} elseif ("$($item.Name)" -match 'OutlookForWindows|communicationsapps') {'Si el cliente usa este programa de correo, desmarcarlo.'} else {''});Item=$item}
     }
 }
 $protected=@($all | Where-Object Group -eq 'Proteger').Count

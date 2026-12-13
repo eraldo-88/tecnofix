@@ -88,9 +88,9 @@ function Get-EngineArgs([hashtable]$Do) {
     if (-not $Do.updates) { $a+='-SkipUpdates' } elseif (-not $Do.drivers) { $a+='-SkipDrivers' }
     if (-not $Do.optimize) { $a+='-SkipOptimization' }
     if (-not $Do.cleanup) { $a+='-SkipCleanup' }
+    if ($Do.simulate) { $a+='-Preview'; return $a }
     if ($Do.startmenu) { $a+='-StartLayout' }
     if ($Do.restart) { $a+='-AutoRestart' }
-    if ($Do.simulate) { $a+='-Preview' }
     return $a
 }
 function Test-LinkedOneDrive {

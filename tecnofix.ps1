@@ -59,7 +59,8 @@ $script:Catalog=@(
     New-Tweak 'sugerencias' 1 'Sin sugerencias ni apps promocionadas' 'Windows deja de instalar apps promocionadas y de mostrar recomendaciones. Son ajustes que Microsoft no documenta: pueden variar segun la version.' '' @(
         (New-Value $cdm 'SilentInstalledAppsEnabled' 0),(New-Value $cdm 'PreInstalledAppsEnabled' 0),(New-Value $cdm 'OemPreInstalledAppsEnabled' 0),
         (New-Value $cdm 'SystemPaneSuggestionsEnabled' 0),(New-Value $cdm 'SoftLandingEnabled' 0),(New-Value $cdm 'SubscribedContent-338388Enabled' 0),
-        (New-Value $cdm 'SubscribedContent-338389Enabled' 0),(New-Value $cdm 'SubscribedContent-353694Enabled' 0),(New-Value $cdm 'SubscribedContent-353696Enabled' 0))
+        (New-Value $cdm 'SubscribedContent-338389Enabled' 0),(New-Value $cdm 'SubscribedContent-353694Enabled' 0),(New-Value $cdm 'SubscribedContent-353696Enabled' 0),
+        (New-Value 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\Orchestrator\UScheduler_Oobe' 'BlockedOobeUpdaters' '["MS_Outlook"]' 'String' '10'))
     New-Tweak 'sensor' 1 'Sensor de almacenamiento' 'Cuando falta espacio, Windows borra solo sus temporales. No toca Descargas ni la Papelera.' '' @(
         (New-Value $sense '01' 1),(New-Value $sense '04' 1),(New-Value $sense '08' 0),(New-Value $sense '32' 0),(New-Value $sense '2048' 0))
     New-Tweak 'animaciones' 2 'Sin animaciones ni transparencias' 'Las ventanas abren sin efecto de movimiento y la barra deja de ser transparente. Se siente mas rapido y se ve mas plano.'

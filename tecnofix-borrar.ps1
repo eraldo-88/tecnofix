@@ -23,6 +23,8 @@ Say 'Se borran TECNOFIX, sus informes y la tarea programada de este equipo.' Yel
 Say 'Se conservan los respaldos: para restaurar, abrir TECNOFIX desde el pendrive: Reparacion y licencias > Restaurar.' Yellow
 if ((Read-Host 'Continuar [S/N]').Trim().ToUpperInvariant() -ne 'S') { Stop-Here 0 }
 Unregister-ScheduledTask -TaskName 'TECNOFIX-PostInstall-Resume' -Confirm:$false -ErrorAction SilentlyContinue
+# The Start menu pins set by TECNOFIX stay; only the instruction that placed them is removed.
+Remove-ItemProperty -LiteralPath 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\Explorer' -Name 'ConfigureStartPins' -ErrorAction SilentlyContinue
 $failed=@()
 # Keep the restore journals and the Windows Update repair backups; delete the rest.
 foreach ($folder in @($data,(Join-Path $env:ProgramData 'TECNOFIX-WU'))) {
