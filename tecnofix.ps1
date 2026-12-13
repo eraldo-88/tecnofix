@@ -30,6 +30,7 @@ param(
     [switch]$RemoveTrialOffice,
     [switch]$RemoveBloat,
     [switch]$SkipDefaults,
+    [switch]$StartLayout,
     [ValidateSet('Auto','MatchOS','es-es','es-mx')][string]$OfficeLanguage='Auto',
     [switch]$RestoreServices,
     # Nivel de optimizacion, o lista exacta de optimizaciones separadas por comas.
@@ -64,7 +65,7 @@ $script:Catalog=@(
     New-Tweak 'animaciones' 2 'Sin animaciones ni transparencias' 'Las ventanas abren sin efecto de movimiento y la barra deja de ser transparente. Se siente mas rapido y se ve mas plano.'
     New-Tweak 'xbox' 2 'Desactivar Xbox y grabacion de juegos' 'No se puede grabar juegos ni usar Xbox Live. Los joysticks siguen funcionando.'
     New-Tweak 'onedrive' 2 'Quitar OneDrive y su integracion' 'OneDrive se desinstala y deja de sincronizar. Los archivos del equipo no se borran.'
-    New-Tweak 'appsfabrica' 2 'Quitar apps preinstaladas prescindibles' 'Se quitan Noticias, Solitario, Sugerencias, Realidad mixta, Visor 3D, Skype, el acceso a Office, Comentarios, Clipchamp, Power Automate, Teams personal y la app OneNote de Windows (las notas que no esten sincronizadas se pierden). Se pueden reinstalar desde Microsoft Store.' '' @() @('Microsoft.BingNews','Microsoft.Getstarted','Microsoft.MicrosoftSolitaireCollection','Microsoft.MixedReality.Portal','Microsoft.Microsoft3DViewer','Microsoft.SkypeApp','Microsoft.MicrosoftOfficeHub','Microsoft.WindowsFeedbackHub','Clipchamp.Clipchamp','Microsoft.Office.OneNote','Microsoft.PowerAutomateDesktop','MicrosoftTeams')
+    New-Tweak 'appsfabrica' 2 'Quitar apps preinstaladas prescindibles' 'Se quitan Noticias, Solitario, Sugerencias, Realidad mixta, Visor 3D, Skype, el acceso a Office, Comentarios, Clipchamp, Power Automate, Teams personal, Outlook nuevo, Correo y Calendario, To Do y la app OneNote de Windows (las notas que no esten sincronizadas se pierden). Se pueden reinstalar desde Microsoft Store.' '' @() @('Microsoft.BingNews','Microsoft.Getstarted','Microsoft.MicrosoftSolitaireCollection','Microsoft.MixedReality.Portal','Microsoft.Microsoft3DViewer','Microsoft.SkypeApp','Microsoft.MicrosoftOfficeHub','Microsoft.WindowsFeedbackHub','Clipchamp.Clipchamp','Microsoft.Office.OneNote','Microsoft.PowerAutomateDesktop','MicrosoftTeams','MSTeams','Microsoft.OutlookForWindows','microsoft.windowscommunicationsapps','Microsoft.Todos')
     New-Tweak 'copilot' 2 'Quitar Copilot' 'El asistente Copilot deja de estar instalado. Se puede volver a instalar desde Microsoft Store.' '' @() @('Microsoft.Copilot')
     New-Tweak 'destacados' 2 'Busqueda sin contenido destacado' 'El buscador de la barra deja de mostrar dibujos y novedades de internet. En ediciones Home puede aplicarse solo en parte.' '' @(
         (New-Value 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search' 'EnableDynamicContentInWSB' 0),
@@ -692,6 +693,8 @@ function Invoke-Tweaks([int]$Build) {
             foreach ($name in $tweak.Appx) {
                 try { $packages=@(Get-AppxPackage -Name $name -ErrorAction Stop | Where-Object { -not $_.NonRemovable }) } catch { $failed+=$name; continue }
                 foreach ($package in $packages) { try { Remove-AppxPackage -Package $package.PackageFullName -ErrorAction Stop; $removed++ } catch { $failed+=$name } }
+                # Also for new accounts, so updates do not bring it back.
+                try { Get-AppxProvisionedPackage -Online -ErrorAction Stop | Where-Object DisplayName -eq $name | ForEach-Object { Remove-AppxProvisionedPackage -Online -PackageName $_.PackageName -ErrorAction Stop | Out-Null } } catch { $failed+=$name }
             }
             if ($failed.Count) { Result $tweak.Name 'AVISO' "$removed quitadas; no se pudo quitar: $($failed -join ', ')"; return }
             if ($tweak.Appx.Count) { Result $tweak.Name 'OK' "$removed aplicaciones quitadas de este usuario." } else { Result $tweak.Name 'OK' 'Aplicado.' }
@@ -709,6 +712,13 @@ function Remove-Bloat {
         if ($item.State -like '*requiere reiniciar*') { $script:NeedReboot=$true }
         Result "Quitar $($item.Name)" $(if ($item.State -like 'quitado*') {'OK'} else {'AVISO'}) $item.State
     }
+}
+function Set-StartMenu {
+    $script=Join-Path $PSScriptRoot 'tecnofix-inicio.ps1'
+    if (-not (Test-Path -LiteralPath $script)) { Result 'Menu Inicio' 'AVISO' 'Falta tecnofix-inicio.ps1.'; return }
+    if (-not $script:SameUser) { Result 'Menu Inicio' 'OMITIDO' 'Sesion distinta.'; return }
+    $done=& $script -PassThru
+    Result 'Menu Inicio' $done.State $done.Detail
 }
 function Install-Defaults {
     $script=Join-Path $PSScriptRoot 'tecnofix-predeterminados.ps1'
@@ -1110,7 +1120,7 @@ try {
         $runner=Join-Path $script:RunDir 'Motor-reanudacion.ps1'
         if (-not $ScheduledResume -and $PSCommandPath -ne $runner) {
             Copy-Item -LiteralPath $PSCommandPath -Destination $runner -Force
-            foreach ($name in 'tecnofix-predeterminados.ps1','tecnofix-bloatware.ps1') {
+            foreach ($name in 'tecnofix-predeterminados.ps1','tecnofix-bloatware.ps1','tecnofix-inicio.ps1') {
                 $helper=Join-Path $PSScriptRoot $name
                 if (Test-Path -LiteralPath $helper) { Copy-Item -LiteralPath $helper -Destination $script:RunDir -Force }
             }
@@ -1150,7 +1160,7 @@ try {
                 if ($answer -ceq 'QUITAR') { $TrialIds=$ids -join ',' } else { $RemoveTrialOffice=$false }
             } else { $RemoveTrialOffice=$false }
             $options=@{}
-            foreach ($k in @('Office','OfficeBits','KeepOneDrive','KeepXbox','KeepAnimations','KeepStartup','KeepBrowserBackground','RemoveOneDrive','SkipApps','SkipOptimization','SkipCleanup','SkipUpdates','UpdatesOnly','OdtPath','SkipDrivers','RemoveTrialOffice','OfficeLanguage','TrialIds','RemoveBloat','SkipDefaults','AppList','Tweaks','Level')) { $options[$k]=Get-Variable -Name $k -ValueOnly; if ($options[$k] -is [System.Management.Automation.SwitchParameter]) { $options[$k]=[bool]$options[$k] } }
+            foreach ($k in @('Office','OfficeBits','KeepOneDrive','KeepXbox','KeepAnimations','KeepStartup','KeepBrowserBackground','RemoveOneDrive','SkipApps','SkipOptimization','SkipCleanup','SkipUpdates','UpdatesOnly','OdtPath','SkipDrivers','RemoveTrialOffice','OfficeLanguage','TrialIds','RemoveBloat','SkipDefaults','StartLayout','AppList','Tweaks','Level')) { $options[$k]=Get-Variable -Name $k -ValueOnly; if ($options[$k] -is [System.Management.Automation.SwitchParameter]) { $options[$k]=[bool]$options[$k] } }
             if ($OdtPath) {
                 # A local installer on a USB may disappear after reboot.
                 $source=(Resolve-Path -LiteralPath $OdtPath).Path; Assert-MicrosoftSigned $source
@@ -1158,7 +1168,7 @@ try {
                 $options['OdtPath']=$OdtPath
             }
             Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $script:RunDir 'Motor-reanudacion.ps1')
-            foreach ($name in 'tecnofix-predeterminados.ps1','tecnofix-bloatware.ps1') {
+            foreach ($name in 'tecnofix-predeterminados.ps1','tecnofix-bloatware.ps1','tecnofix-inicio.ps1') {
                 $helper=Join-Path $PSScriptRoot $name
                 if (Test-Path -LiteralPath $helper) { Copy-Item -LiteralPath $helper -Destination $script:RunDir }
             }
@@ -1226,6 +1236,7 @@ try {
             if (-not $SkipUpdates) { 'Windows Update' }
             if (-not $SkipOptimization) { 'Optimizacion' }
             if (-not $SkipCleanup) { 'Limpieza' }
+            if ($StartLayout) { 'Menu Inicio' }
             if (-not $SkipApps -or $Office -eq 'LibreOffice') { 'Inventario de aplicaciones' }
             'Validacion final'
         )
@@ -1290,6 +1301,7 @@ try {
             }
 
         } }
+        if ($StartLayout) { Run-Stage 'Menu Inicio' { Set-StartMenu } }
         # Reports are rebuilt on every pass so they include late installs.
         $script:State.Done=@($script:State.Done | Where-Object { $_ -and $_ -notin @('Inventario de aplicaciones','Validacion final') })
         if (-not $SkipApps -or $Office -eq 'LibreOffice') {

@@ -19,10 +19,31 @@ $personal='corel|\bnero\b|roxio|winzip|filmora|musicmaker|samsung ?notes|digital
 # Vendor multimedia and productivity extras.
 $extras='cyberlink|powerdirector|photodirector|powerdvd|power media|media ?suite|photo ?director|hp ?documentation|hp ?connection|quick ?drop|hp ?privacy|my ?hp\b|smart ?connect|smart ?meeting|ai ?now|msi ?help ?desk|samsung ?studio|smart ?things|galaxy ?book ?experience|virtoo|pc ?manuals|pc ?mover|audio ?recorder'
 
-# Microsoft apps that ship with Windows, by exact package name.
-$windowsJunk=@('Microsoft.SkypeApp','Microsoft.Office.OneNote','MicrosoftTeams','Microsoft.Copilot','Microsoft.549981C3F5F10','Microsoft.BingNews','Microsoft.Getstarted','Microsoft.GetHelp','Microsoft.MicrosoftSolitaireCollection','Microsoft.MicrosoftOfficeHub','Microsoft.MixedReality.Portal','Microsoft.Microsoft3DViewer','Microsoft.3DBuilder','Microsoft.Print3D','Microsoft.MSPaint','Microsoft.People','Microsoft.WindowsMaps','Microsoft.WindowsFeedbackHub','Microsoft.OneConnect','Microsoft.Wallet','Clipchamp.Clipchamp','Microsoft.PowerAutomateDesktop')
+# Store apps, by exact package name. Listed here even if the user installed them.
+$windowsJunk=@('Microsoft.SkypeApp','Microsoft.Office.OneNote','MicrosoftTeams','MSTeams','Microsoft.OutlookForWindows','microsoft.windowscommunicationsapps','Microsoft.Todos','Microsoft.Copilot','Microsoft.549981C3F5F10','Microsoft.BingNews','Microsoft.BingWeather','Microsoft.BingSearch','Microsoft.Getstarted','Microsoft.GetHelp','Microsoft.MicrosoftSolitaireCollection','Microsoft.MicrosoftOfficeHub','Microsoft.MixedReality.Portal','Microsoft.Microsoft3DViewer','Microsoft.3DBuilder','Microsoft.Print3D','Microsoft.MSPaint','Microsoft.People','Microsoft.WindowsMaps','Microsoft.WindowsFeedbackHub','Microsoft.OneConnect','Microsoft.Wallet','Microsoft.YourPhone','Microsoft.ZuneVideo','Microsoft.XboxApp','Microsoft.GamingApp','Microsoft.Windows.DevHome','MicrosoftCorporationII.MicrosoftFamily','Clipchamp.Clipchamp','Microsoft.PowerAutomateDesktop')
 # Useful to some people: listed unmarked.
-$windowsOptional=@('Microsoft.BingWeather','Microsoft.YourPhone','Microsoft.Todos','Microsoft.ZuneVideo','microsoft.windowscommunicationsapps','Microsoft.XboxApp','Microsoft.GamingApp','Microsoft.XboxGamingOverlay','Microsoft.MicrosoftStickyNotes','Microsoft.WindowsSoundRecorder','Microsoft.WindowsAlarms')
+$windowsOptional=@('Microsoft.ZuneMusic','Microsoft.XboxGamingOverlay','Microsoft.MicrosoftStickyNotes','Microsoft.WindowsSoundRecorder','Microsoft.WindowsAlarms')
+# Parts of Windows and hardware panels: never listed.
+$storeKeep='^(Microsoft\.(WindowsStore|StorePurchaseApp|DesktopAppInstaller|Winget\.|WindowsCalculator|Windows\.Photos|WindowsCamera|WindowsNotepad|Paint$|ScreenSketch|WindowsTerminal|SecHealthUI|MicrosoftEdge|XboxIdentityProvider|XboxSpeechToTextOverlay|Xbox\.TCUI|GamingServices|LanguageExperiencePack|WidgetsPlatformRuntime|StartExperiencesApp|ApplicationCompatibilityEnhancements|OfficePushNotificationUtility|Office\.ActionsServer|VCLibs|NET\.|UI\.Xaml|WindowsAppRuntime)|Microsoft\..*Extensions?$|MicrosoftWindows\.|MicrosoftCorporationII\.(QuickAssist|WinAppRuntime)|Windows\.)|realtek|fortemedia|dolby|nahimic|waves|maxxaudio|conexant|cirrus|nvidia|radeon|advancedmicrodevices|appup\.|intel|synaptics|elanmicro|thunderbolt|printer|scanner|quickpanel|acersense|lenovocompanion|lenovosettings|dellupdate|asuspcassistant'
+# Preinstalled means provisioned for every account; what the user installed from the Store is not.
+function Get-Provisioned {
+    $map=@{}
+    try { foreach ($p in @(Get-AppxProvisionedPackage -Online)) { $map[[string]$p.DisplayName]=$p } }
+    catch { if (-not $ListOnly) { Say "No se pudo leer las apps preinstaladas: $($_.Exception.Message)" Yellow } }
+    $map
+}
+function Get-StoreGroup([string]$Name,[bool]$Preinstalled) {
+    if ($windowsJunk -contains $Name) { return 'Windows' }
+    if ($windowsOptional -contains $Name) { return 'WindowsOpcional' }
+    # A maker's package called ...forWindows is not a part of Windows.
+    $tested=if ($Name -match '^(Microsoft|Windows)') { $Name } else { $Name -replace 'windows','' }
+    $group=Get-Group $tested
+    if ($group -eq 'Antivirus') { return $group }
+    if ($Name -match $storeKeep -or $group -eq 'Proteger') { return 'Proteger' }
+    if ($group -ne 'Otro') { return $group }
+    if ($Preinstalled) { return 'Preinstalada' }
+    return 'Otro'
+}
 function Get-Group([string]$Name) {
     if ($Name -match $antivirus) { return 'Antivirus' }
     if ($Name -match $keep) { return 'Proteger' }
@@ -44,10 +65,17 @@ function Get-Installed {
             [pscustomobject]@{Name=$name;Publisher=[string]$p.Publisher;Group=$group;Kind='Programa';Id=$key.PSChildName;Msi=($p.WindowsInstaller -eq 1);Command=[string]$(if ($p.QuietUninstallString) {$p.QuietUninstallString} else {$p.UninstallString});PerUser=$root.StartsWith('HKCU');Key=$key.PSPath}
         }
     }
-    # Store packages: only the recognised ones are offered; the rest belong to Windows.
-    foreach ($a in @(Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object { -not $_.NonRemovable -and -not $_.IsFramework })) {
-        $group=if ($windowsJunk -contains $a.Name) {'Windows'} elseif ($windowsOptional -contains $a.Name) {'WindowsOpcional'} else {Get-Group ([string]$a.Name)}
-        if ($group -in @('Antivirus','Sobra','Extra','Social','Usuario','Windows','WindowsOpcional')) { [pscustomobject]@{Name=$a.Name;Publisher='';Group=$group;Kind='Store';Id=$a.PackageFullName;Msi=$false;Command='';PerUser=$true;Key=''} }
+    $provisioned=Get-Provisioned
+    $present=@{}
+    foreach ($a in @(Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object { -not $_.NonRemovable -and -not $_.IsFramework -and [string]$_.SignatureKind -ne 'System' })) {
+        $present[[string]$a.Name]=$true
+        $group=Get-StoreGroup ([string]$a.Name) $provisioned.ContainsKey([string]$a.Name)
+        if ($group -ne 'Proteger') { [pscustomobject]@{Name=$a.Name;Publisher='';Group=$group;Kind='Store';Id=$a.PackageFullName;Msi=$false;Command='';PerUser=$true;Key=''} }
+    }
+    # Waiting to be installed in new accounts.
+    foreach ($name in @($provisioned.Keys | Where-Object { -not $present[$_] })) {
+        $group=Get-StoreGroup $name $true
+        if ($group -ne 'Proteger') { [pscustomobject]@{Name=$name;Publisher='';Group=$group;Kind='Provisioned';Id=$provisioned[$name].PackageName;Msi=$false;Command='';PerUser=$false;Key=''} }
     }
 }
 # A signed-in account usually means the subscription is being paid.
@@ -74,8 +102,30 @@ function Wait-Removal([string]$Key,$Process) {
         Start-Sleep -Seconds 2
     }
 }
+# Without this, Windows brings the app back for new accounts and with updates.
+function Remove-Provisioning([string]$Name) {
+    $package=(Get-Provisioned)[$Name]
+    if ($package) {
+        Remove-AppxProvisionedPackage -Online -PackageName $package.PackageName -ErrorAction Stop | Out-Null
+        $key="HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Deprovisioned\$($Name)_$($package.PublisherId)"
+        if (-not (Test-Path -LiteralPath $key)) { New-Item -Path $key -Force | Out-Null }
+    }
+    if ($Name -eq 'Microsoft.OutlookForWindows') {
+        # Microsoft Learn, "Control the installation and use of new Outlook".
+        $oobe='HKLM:\SOFTWARE\Microsoft\WindowsUpdate\Orchestrator\UScheduler_Oobe'
+        if ([Environment]::OSVersion.Version.Build -lt 22000) {
+            if (-not (Test-Path -LiteralPath $oobe)) { New-Item -Path $oobe -Force | Out-Null }
+            New-ItemProperty -LiteralPath $oobe -Name 'BlockedOobeUpdaters' -Value '["MS_Outlook"]' -PropertyType String -Force | Out-Null
+        } elseif (Test-Path -LiteralPath "$oobe\OutlookUpdate") { Remove-Item -LiteralPath "$oobe\OutlookUpdate" -Recurse -Force }
+        else { Remove-ItemProperty -LiteralPath $oobe -Name 'OutlookUpdate' -ErrorAction SilentlyContinue }
+    }
+}
 function Uninstall-Item($Item) {
-    if ($Item.Kind -eq 'Store') { Remove-AppxPackage -Package $Item.Id -ErrorAction Stop; return 'quitado' }
+    if ($Item.Kind -in @('Store','Provisioned')) {
+        if ($Item.Kind -eq 'Store') { Remove-AppxPackage -Package $Item.Id -ErrorAction Stop }
+        try { Remove-Provisioning $Item.Name } catch { return "quitado de este usuario; no se pudo bloquear su reinstalacion: $($_.Exception.Message)" }
+        return 'quitado'
+    }
     if ($Item.PerUser) { return 'instalado por usuario: quitarlo a mano desde Configuracion' }
     if ($Item.Msi -and $Item.Id -match '^\{[0-9A-Fa-f-]{36}\}$') {
         $p=Start-Process (Join-Path $env:SystemRoot 'System32\msiexec.exe') -ArgumentList "/x $($Item.Id) /qn /norestart" -Wait -PassThru
@@ -119,7 +169,7 @@ $all=@(Get-Installed)
 if ($Auto) {
     $signedIn=Test-OfficeSignIn
     $report=@()
-    $groups=@('Sobra','Extra','Social','OfficeFabrica','Windows')
+    $groups=@('Sobra','Extra','Social','OfficeFabrica','Windows','Preinstalada')
     # Uninstallers that may need a click go first, while the technician is still at the PC.
     $targets=@($all | Where-Object { $_.Group -in $groups -or ($_.Group -eq 'Antivirus' -and $_.Name -match $autoAntivirus) } | Sort-Object @{Expression={ if ($_.Group -eq 'Antivirus') {0} elseif ($_.Kind -eq 'Programa' -and -not $_.Msi) {1} else {2} }},Name)
     foreach ($item in $targets) {
@@ -142,6 +192,7 @@ $sections=@(
     @('OfficeFabrica','Office de fabrica'),
     @('Antivirus','Antivirus'),
     @('Windows','Apps de Windows que sobran'),
+    @('Preinstalada','Otras apps preinstaladas'),
     @('Sobra','Juegos y promociones'),
     @('Social','Redes y entretenimiento'),
     @('Extra','Extras del fabricante'),
@@ -152,7 +203,7 @@ $list=@()
 foreach ($section in $sections) {
     foreach ($item in @($all | Where-Object Group -eq $section[0] | Sort-Object Name)) {
         $note=if ($section[0] -eq 'OfficeFabrica' -and $signedIn) {'  (HAY UNA CUENTA INICIADA: puede estar pagado)'} else {''}
-        $list+=[pscustomobject]@{Text=("{0}  {1}{2}" -f $item.Name,$item.Publisher,$note);Group=$section[1];Checked=($section[0] -notin @('Otro','WindowsOpcional'));Help=$(if ("$($item.Name)" -match 'OneNote') {'OneNote: las notas locales que no esten sincronizadas se pierden.'} else {''});Item=$item}
+        $list+=[pscustomobject]@{Text=("{0}  {1}{2}" -f $item.Name,$item.Publisher,$note);Group=$section[1];Checked=($section[0] -notin @('Otro','WindowsOpcional'));Help=$(if ("$($item.Name)" -match 'OneNote') {'OneNote: las notas locales que no esten sincronizadas se pierden.'} elseif ("$($item.Name)" -match 'OutlookForWindows|communicationsapps') {'Si el cliente usa este programa de correo, desmarcarlo.'} else {''});Item=$item}
     }
 }
 $protected=@($all | Where-Object Group -eq 'Proteger').Count

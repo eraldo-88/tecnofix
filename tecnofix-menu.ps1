@@ -88,6 +88,7 @@ function Get-EngineArgs([hashtable]$Do) {
     if (-not $Do.updates) { $a+='-SkipUpdates' } elseif (-not $Do.drivers) { $a+='-SkipDrivers' }
     if (-not $Do.optimize) { $a+='-SkipOptimization' }
     if (-not $Do.cleanup) { $a+='-SkipCleanup' }
+    if ($Do.startmenu) { $a+='-StartLayout' }
     if ($Do.restart) { $a+='-AutoRestart' }
     if ($Do.simulate) { $a+='-Preview' }
     return $a
@@ -123,13 +124,14 @@ function Run-NewPc {
         Step-Item 'drivers' 'Instalar controladores que ofrece Windows Update' $true 'Sin BIOS ni firmware. Solo si Actualizar Windows esta marcado.' 'Actualizar'
         Step-Item 'optimize' 'Optimizar (nivel intermedio)' $true 'Para elegirlas una por una: categoria Optimizacion.' 'Dejar a punto'
         Step-Item 'cleanup' 'Borrar temporales viejos' $true 'Temporales del usuario con mas de 48 horas.' 'Dejar a punto'
+        Step-Item 'startmenu' 'Ordenar el menu Inicio con los programas instalados' $true 'Reemplaza lo anclado (tambien los accesos promocionales) por los programas instalados.' 'Dejar a punto'
         Step-Item 'restart' 'Reiniciar solo cuando haga falta' $true 'Guardar documentos y conectar el cargador. Al iniciar sesion continua.' 'Opciones'
         Step-Item 'simulate' 'Solo simular (no cambia nada)' $false 'Muestra que haria.' 'Opciones'
     )
     $chosen=@(Select-Steps $steps 'EQUIPO NUEVO - [X] = se hace')
     if (-not $chosen.Count) { return }
     $do=@{}; foreach ($s in $chosen) { $do[$s.Id]=$true }
-    if (-not ($do.bloat -or $do.apps -or $do.office -or $do.updates -or $do.optimize -or $do.cleanup)) { Write-Host 'No se eligio nada para ejecutar.' -ForegroundColor Yellow; Wait-Key; return }
+    if (-not ($do.bloat -or $do.apps -or $do.office -or $do.updates -or $do.optimize -or $do.cleanup -or $do.startmenu)) { Write-Host 'No se eligio nada para ejecutar.' -ForegroundColor Yellow; Wait-Key; return }
     if ($do.office -and $do.officeask) { $do.officeArgs=@(Office-Options) }
     $lines=@($chosen | Where-Object { $_.Id -notin @('office32','officeask') -and ($_.Id -ne 'defaults' -or $do.apps) -and ($_.Id -ne 'drivers' -or $do.updates) } | ForEach-Object Text)
     if (-not (Start-Plan $lines)) { return }
@@ -274,12 +276,14 @@ function Run-Restore {
         if ($p) { Invoke-Engine @('-RestoreFrom',$p); Wait-Key }
     }
 }
+function Run-StartMenu { if (Yes 'Reemplazar lo anclado en Inicio por los programas instalados') { Invoke-Tool 'tecnofix-inicio.ps1' } }
 function Run-Defaults { Invoke-Tool 'tecnofix-predeterminados.ps1' @('-OpenSettings','-PauseAtEnd') }
 function Run-Remove { Invoke-Tool 'tecnofix-bloatware.ps1' }
 
 function Invoke-NewPcChoice([string]$Id) {
     switch ($Id) {
         'auto' { Run-NewPc } 'apps' { Run-InstallApps } 'office' { Run-InstallOffice } 'updates' { Run-Updates } 'pending' { Run-Pending }
+        'start' { Run-StartMenu }
         'preview' { Invoke-Engine @('-Preview','-RemoveBloat'); Wait-Key }
     }
 }
@@ -304,7 +308,7 @@ function Invoke-ProgramsChoice([string]$Id) {
             if ($ids -contains 'apps') { Invoke-Engine (Get-EngineArgs @{apps=$true;defaults=($ids -contains 'defaults')}); Wait-Key }
             elseif ($ids -contains 'defaults') { Run-Defaults }
         }
-        'remove' { Run-Remove } 'apps' { Run-InstallApps } 'office' { Run-InstallOffice } 'defaults' { Run-Defaults }
+        'remove' { Run-Remove } 'apps' { Run-InstallApps } 'office' { Run-InstallOffice } 'defaults' { Run-Defaults } 'start' { Run-StartMenu }
     }
 }
 function Invoke-RepairChoice([string]$Id) {
@@ -351,6 +355,7 @@ $categories=[ordered]@{
         Item 'office' 'Instalar Office' 'Elegir edicion, arquitectura e idioma.'
         Item 'updates' 'Actualizar Windows y controladores' 'Solo actualizaciones.'
         Item 'pending' 'Completar lo que falta' 'Revisa el equipo y ofrece unicamente lo pendiente.'
+        Item 'start' 'Ordenar el menu Inicio' 'Ancla los programas instalados en lugar de lo que trae Windows.'
         Item 'preview' 'Simular la preparacion completa' 'No cambia nada: muestra que haria y que programas quitaria.')}
     'maintenance'=@{Title='Mantenimiento de un equipo en uso';Help='Quitar lo que sobra, optimizar y limpiar, eligiendo que conservar.';Handler='Invoke-MaintenanceChoice';Items=@(
         Item 'auto' 'AUTOMATICO: mantenimiento completo' 'Quitar lo que sobra (con lista), optimizar, limpiar y lo demas que se marque.'
@@ -368,7 +373,8 @@ $categories=[ordered]@{
         Item 'remove' 'Quitar programas' 'Lista marcada: se desmarca lo que se conserva.'
         Item 'apps' 'Instalar programas' 'Elegir cuales.'
         Item 'office' 'Instalar Office' 'Elegir edicion, arquitectura e idioma.'
-        Item 'defaults' 'Programas predeterminados' 'Asigna lo que Windows permite y abre Configuracion para el resto.')}
+        Item 'defaults' 'Programas predeterminados' 'Asigna lo que Windows permite y abre Configuracion para el resto.'
+        Item 'start' 'Ordenar el menu Inicio' 'Ancla los programas instalados en lugar de lo que trae Windows.')}
     'repair'=@{Title='Reparacion y licencias';Help='Windows Update, estado del equipo, claves y restaurar ajustes.';Handler='Invoke-RepairChoice';Items=@(
         Item 'auto' 'AUTOMATICO: revision del equipo' 'Encadena estado, Windows Update y licencias, segun lo que se marque.'
         Item 'status' 'Ver estado del equipo' 'Solo lectura: que esta listo y que falta.'

@@ -28,7 +28,8 @@ Cada categoria empieza con su opcion AUTOMATICO (varias acciones en cadena) y si
    actualizar, borrar temporales, completar lo que falta. La optimizacion de esta categoria no desinstala
    apps: eso se decide en la lista.
 3. Optimizacion: elegir varias de la lista, o nivel conservador, intermedio o total.
-4. Programas: automatico (quitar, instalar, predeterminados), quitar, instalar, Office, predeterminados.
+4. Programas: automatico (quitar, instalar, predeterminados), quitar, instalar, Office, predeterminados,
+   ordenar el menu Inicio.
 5. Reparacion y licencias: revision del equipo, estado, Windows Update, licencias, restaurar ajustes.
 6. Cierre y pendientes: estado final y borrar rastros, reanudar, cancelar, borrar rastros.
 Antes de ejecutar muestra lo que va a hacer o pide confirmacion. Regresa al menu.
@@ -193,3 +194,9 @@ NOVEDADES
 - 1.7 (revision 4): las listas se manejan con flechas, barra espaciadora, Enter y Esc (tecnofix-lista.ps1).
 - 1.7 (revision 5): la lista de quitar programas incluye las apps de Windows que sobran (Skype, OneNote, Teams personal, Copilot, Cortana y otras).
 - 1.8: menu reorganizado por categorias (ver MENU arriba). Los numeros de opcion de las notas 1.6 y 1.7 son del menu anterior. -SkipDefaults omite los predeterminados; -NoAutoRestart desactiva el reinicio automatico al reanudar.
+- 1.8 (revision): se consideran preinstaladas todas las apps de Store que Windows o el fabricante dejan para
+  cada cuenta nueva (salvo componentes de Windows y paneles de hardware); tambien Outlook nuevo, Correo, To Do.
+  Al quitarlas se desaprovisionan para que no vuelvan. Una actualizacion grande de Windows puede reponer
+  alguna (en Windows 11 el Outlook nuevo no se puede bloquear): repetir Quitar programas.
+- Menu Inicio (tecnofix-inicio.ps1): ancla los programas instalados. Windows 10: mosaicos. Windows 11:
+  requiere 24H2 actualizado; en Home Microsoft no lo garantiza.

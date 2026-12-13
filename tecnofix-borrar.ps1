@@ -42,7 +42,7 @@ foreach ($folder in @($data,(Join-Path $env:ProgramData 'TECNOFIX-WU'))) {
     } catch { $failed+="$folder ($($_.Exception.Message))" }
 }
 # Program copies: only known files, only on the system disk; never the pendrive or the source folder.
-$files=@('tecnofix.ps1','tecnofix-menu.ps1','tecnofix-estado.ps1','tecnofix-licencias.ps1','tecnofix-wu.ps1','tecnofix-predeterminados.ps1','tecnofix-bloatware.ps1','tecnofix-borrar.ps1','tecnofix-lista.ps1','tecnofix.sh','LEEME.txt','Verificar-sintaxis.cmd','tecnofix.cmd')
+$files=@('tecnofix.ps1','tecnofix-menu.ps1','tecnofix-estado.ps1','tecnofix-licencias.ps1','tecnofix-wu.ps1','tecnofix-predeterminados.ps1','tecnofix-bloatware.ps1','tecnofix-borrar.ps1','tecnofix-lista.ps1','tecnofix-inicio.ps1','tecnofix.sh','LEEME.txt','Verificar-sintaxis.cmd','tecnofix.cmd')
 $folders=@($PSScriptRoot,(Join-Path $env:SystemDrive 'TECNOFIX')) | Sort-Object -Unique
 $later=@()
 foreach ($folder in $folders) {
