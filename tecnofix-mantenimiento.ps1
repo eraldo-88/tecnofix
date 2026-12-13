@@ -165,7 +165,7 @@ function Invoke-Mrt {
 # These write to the console themselves; their text is translated, so only the exit code is read.
 function Invoke-Dism {
     Say 'DISM: reparando la imagen de Windows (necesita Internet si hay danos)...'
-    & (Join-Path $env:SystemRoot 'System32\Dism.exe') /Online /Cleanup-Image /RestoreHealth | Out-Host
+    & (Join-Path $env:SystemRoot 'System32\Dism.exe') /Online /Cleanup-Image /RestoreHealth
     if ($LASTEXITCODE -in @(0,3010)) { Note 'DISM' 'OK' 'Imagen de Windows correcta o reparada.' } else { Note 'DISM' 'AVISO' "Devolvio $LASTEXITCODE." }
 }
 function Invoke-Sfc {
@@ -175,7 +175,7 @@ function Invoke-Sfc {
 }
 function Invoke-Chkdsk {
     Say 'CHKDSK: revisando el disco sin desconectarlo...'
-    & (Join-Path $env:SystemRoot 'System32\chkdsk.exe') $env:SystemDrive /scan | Out-Host
+    & (Join-Path $env:SystemRoot 'System32\chkdsk.exe') $env:SystemDrive /scan
     if ($LASTEXITCODE -eq 0) { Note 'Disco (chkdsk)' 'OK' 'Sin errores.' } else { Note 'Disco (chkdsk)' 'AVISO' "Devolvio ${LASTEXITCODE}: revisar; puede pedir chkdsk /f con reinicio." }
 }
 function Write-Diagnosis([string]$Desktop) {
@@ -256,7 +256,7 @@ function Get-PackagedWinGet {
 function Install-Malwarebytes {
     $winget=Get-PackagedWinGet
     if (-not $winget) { Open-Page 'Malwarebytes' 'https://www.malwarebytes.com/mwb-download'; return }
-    & $winget install --id Malwarebytes.Malwarebytes -e --source winget --interactive | Out-Host
+    & $winget install --id Malwarebytes.Malwarebytes -e --source winget --interactive
     if ($LASTEXITCODE -eq 0) { Note 'Malwarebytes' 'INFO' 'Instalado: abrirlo para analizar. Queda instalado hasta que se quite.' }
     else { Note 'Malwarebytes' 'AVISO' "WinGet devolvio $LASTEXITCODE." }
 }
@@ -333,14 +333,14 @@ function Reset-Network {
     if (-not (Confirm-Action 'Restablecer la red')) { return }
     $netsh=Join-Path $env:SystemRoot 'System32\netsh.exe'
     $codes=@()
-    & $netsh winsock reset | Out-Host; $codes+=$LASTEXITCODE
-    & $netsh int ip reset | Out-Host; $codes+=$LASTEXITCODE
-    & (Join-Path $env:SystemRoot 'System32\ipconfig.exe') /flushdns | Out-Host; $codes+=$LASTEXITCODE
+    & $netsh winsock reset; $codes+=$LASTEXITCODE
+    & $netsh int ip reset; $codes+=$LASTEXITCODE
+    & (Join-Path $env:SystemRoot 'System32\ipconfig.exe') /flushdns; $codes+=$LASTEXITCODE
     if (@($codes | Where-Object { $_ -ne 0 }).Count) { Say 'Alguna parte informo un error (ver arriba).' Yellow } else { Say 'Red restablecida.' Green }
     if (Confirm-Action 'Reiniciar ahora para terminar') { & (Join-Path $env:SystemRoot 'System32\shutdown.exe') /r /t 5 }
 }
 function Start-Recovery {
-    & (Join-Path $env:SystemRoot 'System32\reagentc.exe') /info | Out-Host
+    & (Join-Path $env:SystemRoot 'System32\reagentc.exe') /info
     Say 'El equipo se reinicia en el menu de recuperacion (reparar inicio, restaurar, simbolo del sistema). Guardar los trabajos abiertos.' Yellow
     Show-BitLockerWarning
     if (Confirm-Action 'Reiniciar en recuperacion ahora') { & (Join-Path $env:SystemRoot 'System32\shutdown.exe') /r /o /t 0 }
