@@ -525,7 +525,7 @@ function Remove-OneDrive {
     if ($od) { Stop-Process -Id $od.Id -ErrorAction Stop; Start-Sleep -Seconds 3 }
     # Files are moved only with OneDrive gone: a move it could see would delete them in the cloud.
     if (-not (Uninstall-OneDrive)) { Result 'OneDrive' 'AVISO' 'No se movio ningun archivo porque OneDrive no se pudo desinstalar.'; return }
-    if ((Test-Path -LiteralPath $env:LOCALAPPDATA) -and (Get-Process -Name OneDrive -ErrorAction SilentlyContinue)) { Get-Process -Name OneDrive -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Seconds 3 }
+    if (Get-Process -Name OneDrive -ErrorAction SilentlyContinue) { Get-Process -Name OneDrive -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Seconds 3 }
     $files=Restore-LocalFiles $roots
     $note=if ($linked) {' Los cambios recientes pueden no haber llegado a la nube; la copia del equipo es la completa.'} else {''}
     if ($files.Problems.Count) { Result 'OneDrive archivos' 'AVISO' ((($files.Done+$files.Problems) -join '; ')+'.'+$note) }
