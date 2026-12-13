@@ -1,0 +1,169 @@
+# TECNOFIX - preinstalled programs. -Auto removes the safe list without asking (new PCs); without it, a marked list is shown first.
+[CmdletBinding()]
+param([switch]$ListOnly,[switch]$Auto,[switch]$PassThru,[switch]$PauseAtEnd)
+$ErrorActionPreference='Stop'
+function Say([string]$Text,[string]$Color='Gray') { Write-Host $Text -ForegroundColor $Color }
+
+# Never offered: drivers, firmware and update assistants, hardware controls, runtimes and what TECNOFIX installs.
+$keep='driver|controlador|chipset|firmware|\bbios\b|^intel|^amd |nvidia|realtek|synaptics|\belan\b|touchpad|hotkey|hot key|bluetooth|wireless|wi-?fi|audio|graphics|display|serial io|management engine|rapid storage|support assist|supportassist|vantage|system update|myasus|care center|update assistant|samsung update|visual c\+\+|redistributable|\.net\b|webview2|runtime|directx|microsoft edge|microsoft update|windows|^google chrome|^vlc|sumatrapdf|^7-zip|libreoffice|hp ?software ?framework|system ?event|programmable ?key|power ?manager|wolf|hp ?sure|hp ?client ?security|security ?update ?service|mydell|dell ?optimizer|command ?center|control ?center|pc ?manager|legion ?space|armoury|system ?control|nitro ?sense|predator ?sense|quick ?access|acer ?sense|recovery|msi ?center|dragon ?center|battery ?calibration|steelseries|samsung ?settings|quick ?search|service ?station|dynabook|driver ?installer|smart ?assistant|lg ?update|on ?screen ?display|glance|\bdts\b|^microsoft (office|365)|office (16|ltsc|professional)|microsoft (visual|sql)'
+# Security trials: removing them turns Microsoft Defender back on.
+$antivirus='mcafee|webadvisor|norton|avast|\bavg\b|trend micro|kaspersky|\beset\b|bitdefender|panda'
+# Games, promotions and trial offers.
+$promo='wildtangent|candy crush|bubble witch|king\.com|booking|expressvpn|dropbox.*(promo|offer)|giftbox|promotion|jumpstart|welcome|solitaire|app ?explorer|app ?deals|forge ?of ?empires'
+# Preinstalled on new PCs, but possibly installed on purpose on a PC already in use.
+$social='tiktok|facebook|instagram|disney|linkedin|spotify|netflix|prime ?video|amazon(?!.*corretto)'
+# Removed without asking only for these brands: other antivirus are usually chosen by the user.
+$autoAntivirus='mcafee|webadvisor|norton'
+# Often bought or holding user data: listed, never removed on its own.
+$personal='corel|\bnero\b|roxio|winzip|filmora|musicmaker|samsung ?notes|digital ?delivery|video ?editor|photo ?editor'
+# Vendor multimedia and productivity extras.
+$extras='cyberlink|powerdirector|photodirector|powerdvd|power media|media ?suite|photo ?director|hp ?documentation|hp ?connection|quick ?drop|hp ?privacy|my ?hp\b|smart ?connect|smart ?meeting|ai ?now|msi ?help ?desk|samsung ?studio|smart ?things|galaxy ?book ?experience|virtoo|pc ?manuals|pc ?mover|audio ?recorder'
+
+function Get-Group([string]$Name) {
+    if ($Name -match $antivirus) { return 'Antivirus' }
+    if ($Name -match $keep) { return 'Proteger' }
+    if ($Name -match $personal) { return 'Usuario' }
+    if ($Name -match $social) { return 'Social' }
+    if ($Name -match $promo) { return 'Sobra' }
+    if ($Name -match $extras) { return 'Extra' }
+    return 'Otro'
+}
+function Get-Installed {
+    $seen=@{}
+    foreach ($root in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall') {
+        foreach ($key in @(Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue)) {
+            $p=Get-ItemProperty -LiteralPath $key.PSPath -ErrorAction SilentlyContinue
+            $name=[string]$p.DisplayName
+            if (-not $name -or $p.SystemComponent -eq 1 -or $p.ParentKeyName -or $seen[$name] -or $name -match '^(Update|Security Update|Hotfix) ') { continue }
+            $seen[$name]=$true
+            $group=if ([string]$p.UninstallString -match 'productstoremove=(O365HomePremRetail|OneNoteFreeRetail)\.') {'OfficeFabrica'} else {Get-Group "$name"}
+            [pscustomobject]@{Name=$name;Publisher=[string]$p.Publisher;Group=$group;Kind='Programa';Id=$key.PSChildName;Msi=($p.WindowsInstaller -eq 1);Command=[string]$(if ($p.QuietUninstallString) {$p.QuietUninstallString} else {$p.UninstallString});PerUser=$root.StartsWith('HKCU');Key=$key.PSPath}
+        }
+    }
+    # Store packages: only the recognised ones are offered; the rest belong to Windows.
+    foreach ($a in @(Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object { -not $_.NonRemovable -and -not $_.IsFramework })) {
+        $group=Get-Group ([string]$a.Name)
+        if ($group -in @('Antivirus','Sobra','Extra','Social','Usuario')) { [pscustomobject]@{Name=$a.Name;Publisher='';Group=$group;Kind='Store';Id=$a.PackageFullName;Msi=$false;Command='';PerUser=$true;Key=''} }
+    }
+}
+# A signed-in account usually means the subscription is being paid.
+function Test-OfficeSignIn { @(Get-ChildItem -LiteralPath 'HKCU:\Software\Microsoft\Office\16.0\Common\Identity\Identities' -ErrorAction SilentlyContinue).Count -gt 0 }
+# Splits an uninstall command and accepts only programs stored where standard users cannot write.
+function Get-SafeCommand([string]$Command) {
+    if ($Command -match '^\s*"([^"]+)"\s*(.*)$') { $exe=$Matches[1]; $rest=$Matches[2] }
+    elseif ($Command -match '^\s*(.+?\.exe)\s*(.*)$') { $exe=$Matches[1]; $rest=$Matches[2] }
+    else { return $null }
+    $exe=[Environment]::ExpandEnvironmentVariables($exe)
+    if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { return $null }
+    $full=(Get-Item -LiteralPath $exe).FullName
+    foreach ($base in @($env:ProgramFiles,${env:ProgramFiles(x86)},$env:SystemRoot)) {
+        if ($base -and $full.StartsWith($base+'\',[StringComparison]::OrdinalIgnoreCase)) { return @{Exe=$full;Args=$rest} }
+    }
+    return $null
+}
+# Waits until the entry disappears. Some uninstallers hand over to another process and return at once.
+function Wait-Removal([string]$Key,$Process) {
+    $exited=0
+    for ($second=0; $second -lt 300; $second+=2) {
+        if (-not (Test-Path -LiteralPath $Key)) { return }
+        if (-not $Process -or $Process.HasExited) { $exited+=2; if ($exited -ge 90) { return } }
+        Start-Sleep -Seconds 2
+    }
+}
+function Uninstall-Item($Item) {
+    if ($Item.Kind -eq 'Store') { Remove-AppxPackage -Package $Item.Id -ErrorAction Stop; return 'quitado' }
+    if ($Item.PerUser) { return 'instalado por usuario: quitarlo a mano desde Configuracion' }
+    if ($Item.Msi -and $Item.Id -match '^\{[0-9A-Fa-f-]{36}\}$') {
+        $p=Start-Process (Join-Path $env:SystemRoot 'System32\msiexec.exe') -ArgumentList "/x $($Item.Id) /qn /norestart" -Wait -PassThru
+        if ($p.ExitCode -in @(3010,1641)) { return 'quitado (requiere reiniciar)' }
+    } else {
+        if (-not (Test-Path -LiteralPath $Item.Key)) { return 'quitado' }
+        $command=Get-SafeCommand $Item.Command
+        if (-not $command) { return 'no se pudo lanzar su desinstalador: quitarlo a mano desde Configuracion' }
+        $arguments=[string]$command.Args
+        if ($Item.Group -eq 'OfficeFabrica') { $arguments+=' DisplayLevel=False forceappshutdown=True' }
+        elseif ([IO.Path]::GetFileName($command.Exe) -match '^unins\d{3}\.exe$' -and $arguments -notmatch 'SILENT') { $arguments+=' /VERYSILENT /SUPPRESSMSGBOXES /NORESTART' }
+        $start=@{FilePath=$command.Exe;PassThru=$true}
+        if ($arguments.Trim()) { $start.ArgumentList=$arguments.Trim() }
+        if ($script:OpenWindow -and -not $script:OpenWindow.HasExited) { return 'hay otro desinstalador abierto: quitarlo despues con la opcion 20' }
+        Say '  Si aparece una ventana del desinstalador, completarla; el proceso sigue solo.' Yellow
+        $process=Start-Process @start
+        Wait-Removal $Item.Key $process
+        if ((Test-Path -LiteralPath $Item.Key) -and $process -and -not $process.HasExited) { $script:OpenWindow=$process }
+    }
+    if (Test-Path -LiteralPath $Item.Key) { return 'SIGUE INSTALADO' }
+    return 'quitado'
+}
+
+if (-not $ListOnly) {
+    $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+    if (-not ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        $exe=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        try {
+            $p=Start-Process -FilePath $exe -ArgumentList ('-NoLogo -NoProfile -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -PauseAtEnd') -Verb RunAs -Wait -PassThru
+            exit $p.ExitCode
+        } catch { Say 'No se concedieron permisos de administrador.' Red; if ($PauseAtEnd) { [void](Read-Host 'Enter para volver') }; exit 1 }
+    }
+}
+Say "`nRevisando programas preinstalados..." Cyan
+$all=@(Get-Installed)
+if ($Auto) {
+    $signedIn=Test-OfficeSignIn
+    $report=@()
+    $groups=@('Sobra','Extra','Social','OfficeFabrica')
+    # Uninstallers that may need a click go first, while the technician is still at the PC.
+    $targets=@($all | Where-Object { $_.Group -in $groups -or ($_.Group -eq 'Antivirus' -and $_.Name -match $autoAntivirus) } | Sort-Object @{Expression={ if ($_.Group -eq 'Antivirus') {0} elseif ($_.Kind -eq 'Programa' -and -not $_.Msi) {1} else {2} }},Name)
+    foreach ($item in $targets) {
+        if ($item.Group -eq 'OfficeFabrica' -and $signedIn) { $state='se conserva: hay una cuenta iniciada en Office' }
+        elseif ($ListOnly) { $state='se quitaria' }
+        else {
+            Say "Quitando $($item.Name)..." Cyan
+            try { $state=Uninstall-Item $item } catch { $state="error: $($_.Exception.Message)" }
+        }
+        Say "  $($item.Name): $state" $(if ($state -like 'quitado*') {'Green'} else {'Yellow'})
+        $report+=[pscustomobject]@{Name=$item.Name;State=$state}
+    }
+    if (-not $targets.Count) { Say 'No hay nada que quitar de forma automatica.' Green }
+    if ($PassThru) { return $report }
+    if ($PauseAtEnd) { [void](Read-Host 'Enter para continuar') }
+    exit 0
+}
+$signedIn=Test-OfficeSignIn
+$sections=@(
+    @('OfficeFabrica','Office de fabrica'),
+    @('Antivirus','Antivirus'),
+    @('Sobra','Juegos y promociones'),
+    @('Social','Redes y entretenimiento'),
+    @('Extra','Extras del fabricante'),
+    @('Usuario','Pueden ser compras o tener datos del usuario'),
+    @('Otro','Otros programas instalados (sin marcar)'))
+$list=@()
+foreach ($section in $sections) {
+    foreach ($item in @($all | Where-Object Group -eq $section[0] | Sort-Object Name)) {
+        $note=if ($section[0] -eq 'OfficeFabrica' -and $signedIn) {'  (HAY UNA CUENTA INICIADA: puede estar pagado)'} else {''}
+        $list+=[pscustomobject]@{Text=("{0}  {1}{2}" -f $item.Name,$item.Publisher,$note);Group=$section[1];Checked=($section[0] -ne 'Otro');Help='';Item=$item}
+    }
+}
+$protected=@($all | Where-Object Group -eq 'Proteger').Count
+if (-not $list.Count) { Say 'No se encontraron programas para quitar.' Green }
+elseif ($ListOnly) {
+    foreach ($entry in $list) { Say ("  [{0}] {1}" -f $(if ($entry.Checked) {'X'} else {' '}),$entry.Text) }
+}
+else {
+    . (Join-Path $PSScriptRoot 'tecnofix-lista.ps1')
+    $accepted=Show-Checklist $list "QUITAR PROGRAMAS - [X] = se quita. No se listan $protected protegidos (controladores, actualizadores, Windows)."
+    $chosen=@($list | Where-Object Checked | ForEach-Object Item)
+    if (-not $accepted -or -not $chosen.Count) { Say 'No se quita nada.' }
+    else {
+        # Uninstallers that may need a click go first.
+        $chosen=@($chosen | Sort-Object @{Expression={ if ($_.Group -eq 'Antivirus') {0} elseif ($_.Kind -eq 'Programa' -and -not $_.Msi) {1} else {2} }},Name)
+        foreach ($c in $chosen) {
+            Say "`n$($c.Name)..." Cyan
+            try { $state=Uninstall-Item $c } catch { $state="error: $($_.Exception.Message)" }
+            Say "  $state" $(if ($state -like 'quitado*') {'Green'} else {'Yellow'})
+            if ($c.Group -eq 'Antivirus' -and $state -notlike 'quitado*') { Say '  Si sigue instalado, usar la herramienta oficial de eliminacion de su fabricante (en McAfee: MCPR).' Yellow }
+        }
+        if (@($chosen | Where-Object Group -eq 'Antivirus').Count) { Say "`nReiniciar y comprobar en Seguridad de Windows que Microsoft Defender quede activo." Yellow }
+    }
+}
+if ($PauseAtEnd) { [void](Read-Host 'Enter para continuar') }

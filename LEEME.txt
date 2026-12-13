@@ -1,0 +1,189 @@
+TECNOFIX POSTINSTALL 1.5 | 12/12/2026
+====================================
+OBJETIVO
+Instalaciones nuevas de Windows 10 22H2 y Windows 11 x64 (Intel/AMD), para usuario domestico. No usar en equipos unidos a dominio ni sobre una instalacion usada sin revisar el perfil. No es un activador ni una herramienta de reparacion de Windows Update.
+
+INICIO RAPIDO
+1. Extraer TODO el ZIP en una carpeta local (ej. C:\TECNOFIX). No ejecutar desde el ZIP, ni desde la consola de OOBE, ni desde una ruta WSL Linux.
+2. Entrar en la cuenta final de Windows, comprobar Internet, tener energia conectada y confirmar que la instalacion de Windows ha finalizado. Cerrar programas. Si Windows Update pide reiniciar, hacerlo antes.
+3. Para simular sin descargar o modificar nada, desde CMD:
+       tecnofix.cmd -Preview
+   Desde Git Bash:
+       bash ./tecnofix.sh -Preview
+4. Para abrir el menu y elegir una instalacion completa, con licencia de Office correspondiente:
+       tecnofix.cmd
+   O para ejecutar directamente todo desde Git Bash:
+       bash ./tecnofix.sh
+   Aceptar el aviso UAC. No hace falta instalar Git Bash, WSL, Python, Chocolatey ni PowerShell 7 si se usa el lanzador .cmd nativo. Bash es el lanzador solicitado; PowerShell 5.1 incluido en Windows realiza las acciones nativas. WSL con interoperabilidad puede usar tecnofix.sh desde /mnt/c/...; se recomienda Git Bash o CMD.
+5. Si se solicita reinicio, reiniciar e iniciar sesion en la misma cuenta; revisar Resultados.csv y Ejecucion.log al finalizar.
+6. Comprobar Windows Update/ESU y las licencias; configurar Chrome/PDF/VLC como predeterminados desde Configuracion si el usuario asi lo desea. Abrir Word, Excel, PowerPoint, Chrome, SumatraPDF y VLC. Verificar Wi-Fi, audio, impresora, suspension y estabilidad.
+
+MENU INTERACTIVO (nuevo en 1.3)
+Doble clic en tecnofix.cmd o ejecutarlo sin argumentos desde CMD.
+1 Completa Office 64 bits; 2 Completa Office 32 bits; 3 Personalizada;
+4 Solo Windows Update; 5 Optimizacion y limpieza; 6 Solo apps y Office;
+7 Solo limpieza; 8 Simulacion; 9 Restauracion; 10 Reanudar; 11 Cancelar; 0 Salir.
+La opcion 3 permite configurar todas las opciones sin memorizar parametros.
+Cada ejecucion muestra su configuracion y pide confirmacion. Regresa al menu.
+Los comandos directos con parametros y Bash siguen funcionando como antes.
+Los comandos sin argumentos desde Bash ejecutan el motor directamente, sin menu.
+Despues de reiniciar, iniciar sesion con la misma cuenta; se reanuda automaticamente.
+Validacion 1.3: inspeccion estatica del menu, correspondencia de parametros,
+verificacion del ZIP y bash -n; pendiente prueba del menu en CMD/Windows.
+
+INSTALACIONES
+- Google.Chrome, SumatraPDF.SumatraPDF, VideoLAN.VLC y 7zip.7zip por WinGet (sin fijar version). Version mas reciente publicada en el catalogo compatible, que puede tener demora respecto del fabricante. WinGet conserva comprobacion de integridad; si falla la actualizacion del catalogo se informa.
+- Office LTSC 2024 Professional Plus en espanol, canal PerpetualVL2024, desde CDN Microsoft. Se instalan solo Word, Excel y PowerPoint como aplicaciones de Office. Se excluyen Access, OneNote, Outlook clasico y nuevo, Teams, Lync, Publisher y OneDrive/Groove. Se conservan los componentes internos necesarios de Office. KeepOneDrive solo conserva OneDrive de Windows, no lo instala desde Office. Se verifica la presencia de los tres ejecutables al terminar. Se mantienen actualizaciones de Office. No se fija la compilacion. Office previo no se elimina ni cambia automaticamente. El instalador ODT se obtiene online, se verifica su firma y tambien la de setup.exe; WinGet actua como respaldo si no se puede obtener la URL del Download Center.
+- Office LTSC es un producto de licencias por volumen; el usuario debe tener derecho a la edicion elegida. No incluye licencia ni activacion. Si no hay licencia, usar -Office LibreOffice (suite gratuita) o -Office None.
+- 64 bits predeterminado, conforme a Microsoft; 32 bits opcional por compatibilidad o prueba en equipos modestos, sin garantia de mayor velocidad. Se requiere Windows x64, incluso con Office x86. No se admite Windows de 32 bits/ARM ni Server en esta version.
+- En Windows 10 22H2 normal, la matriz de Microsoft indica fin del soporte completo de la combinacion con Office LTSC 2024 en octubre de 2025. ESU es para Windows y no restablece ese soporte. El script advierte, no activa ESU. Confirmar elegibilidad, actualizaciones y licencias antes de entregar. Office LTSC 2024 se puede intentar instalar, pero su funcionamiento en esa configuracion no esta garantizado.
+- WinGet: detecta version 1.8+ operativa, intenta registrar App Installer y, si es necesario, usa el modulo Microsoft.WinGet.Client y NuGet desde PowerShell Gallery (procedimiento Microsoft). Si un repositorio, proxy, certificado, Store/App Installer o instalador impide continuar, se informa sin desactivar protecciones. No hay instalacion silenciosa garantizada para toda version futura. TECNOFIX solo solicita reinicios automaticos con consentimiento (-AutoRestart).
+
+OPTIMIZACIONES
+- Edge: desactiva Startup Boost y ejecucion en segundo plano mediante politicas documentadas, conserva Edge, WebView2 y actualizadores. Chrome: desactiva segundo plano mediante politica. Los navegadores pueden mostrar 'administrado por tu organizacion' al existir politicas locales; no significa que se haya conectado una cuenta corporativa. Las funciones de extensiones/notificaciones en segundo plano pueden dejar de actuar al cerrar el navegador; usar -KeepBrowserBackground si se necesitan.
+- Xbox: deshabilita XblAuthManager, XblGameSave, XboxNetApiSvc y la captura de juegos con ajustes de usuario y politica (efecto segun version/edicion). Xbox Live y grabacion pueden dejar de funcionar. Mantiene XboxGipSvc, Bluetooth y drivers. Estos servicios suelen estar en manual y el beneficio en reposo puede ser nulo.
+- OneDrive: politica de bloqueo de sincronizacion y retiro de entradas conocidas de inicio. Si encuentra cuentas, carpetas redirigidas, archivos en carpetas OneDrive, otros perfiles reales o sesion distinta, no deshabilita ni desinstala. La deteccion es prudente pero no exhaustiva: verificar siempre antes de usar sobre datos reales. No borra archivos sincronizados ni garantiza que OneDrive nunca vuelva tras una actualizacion. -RemoveOneDrive es opcional, intenta desinstalar con WinGet y conserva archivos; una reinstalacion puede ser necesaria para revertir. En Home, la aplicacion de ciertas politicas puede variar.
+- Inicio: elimina solo entradas HKCU Run de aplicaciones conocidas si tambien coincide el comando (Teams, Spotify, Discord, Steam, Epic). No toca programas desconocidos, servicios OEM, drivers, actualizadores, tareas de Store ni todas las aplicaciones modernas. Inicio.csv ayuda a revisar estas ultimas manualmente. Las propias aplicaciones pueden volver a crear sus entradas.
+- Interfaz: reduce transparencias y animaciones de ventanas/barra de tareas sin quitar miniaturas o suavizado de fuente. Efecto visual y ahorro limitado; no promete acelerar CPU.
+- Memoria virtual: verifica que Windows la administre. No cambia una configuracion personalizada. Deja SysMain, Windows Search, compresion de memoria, Prefetch, hibernacion, TRIM, plan de energia y mantenimiento automatico como estaban. Las optimizaciones no modifican Defender, Firewall, UAC, Update, BITS, Store, instaladores, drivers, servicios de audio, impresion, Bluetooth o red. La etapa Windows Update puede rehabilitar wuauserv y BITS si estaban deshabilitados en un equipo sin politicas detectadas.
+- Limpieza final: archivos antiguos (mas de 48 h) de LocalAppData\Temp en la cuenta final, omite bloqueados y enlaces/junctions; elimina archivos propios de descarga. No borra Descargas, Papelera, cookies, perfiles, cache de Windows Update, WinSxS, Prefetch ni archivos personales. La limpieza libera espacio, no garantiza acelerar el sistema. Los temporales eliminados no se recuperan con Restore.
+
+WINDOWS UPDATE (nuevo en 1.2, habilitado por defecto)
+- Usa la API COM nativa Windows Update Agent, sin instalar modulos externos. Busca online usando el servicio configurado. En un equipo domestico sin politicas detectadas, rehabilita wuauserv/BITS en modo manual si estaban deshabilitados; no cambia su inicio si ya estan habilitados ni fuerza politicas automaticas. No elude WSUS, bloqueos o politicas detectadas. No es una herramienta de reparacion de Windows Update.
+- Busca software no instalado, visible y no opcional (BrowseOnly=0); filtra por clasificaciones conocidas de seguridad, criticas, definiciones, acumulativas y otras actualizaciones. Omite drivers, upgrades, vistas preliminares y paquetes de habilitacion identificables. Los filtros dependen de los metadatos de Microsoft; el comportamiento futuro de Windows Update automatico no se modifica. No activa la opcion de recibir novedades anticipadas.
+- Descarga e instala secuencialmente, registra titulo, resultado y HRESULT si falla. Hasta cuatro rondas; se detiene cuando requiere reinicio, hay otro instalador activo, o encuentra errores al terminar la ronda. Acepta las condiciones de las actualizaciones seleccionadas. La reanudacion conserva la politica normal de Windows; si se autoriza -AutoRestart, solicita reinicio sin forzar cierre.
+- Si pide reiniciar: hacerlo e iniciar sesion con la misma cuenta; TECNOFIX repite esta etapa. Comprobar luego Configuracion > Windows Update, historial, drivers necesarios y estado de ESU. No instala ni activa licencias ESU; sin elegibilidad no puede obtener parches protegidos. No confirma cobertura de seguridad solo por no encontrar actualizaciones.
+- Restore revierte cambios de configuracion respaldados (incluido inicio de servicios rehabilitados), no desinstala parches. Un reinicio puede ser necesario para que se aplique un cambio de inicio de servicio. No elimina la cache de Windows Update.
+
+OPCIONES (combinables)
+  -Preview                 Simulacion sin cambios.
+  -Office Standard         Office LTSC Standard 2024 (licencia correspondiente).
+  -Office LibreOffice      LibreOffice via WinGet, en vez de Microsoft Office.
+  -Office None             Omitir Office.
+  -OfficeBits 32           Forzar Office de 32 bits (Windows x64).
+  -OfficeBits 64           Forzar Office de 64 bits.
+  -KeepOneDrive            Conservar OneDrive existente en Windows (no instalarlo desde Office).
+  -RemoveOneDrive          Intentar desinstalar OneDrive si la comprobacion de seguridad lo permite.
+  -KeepXbox                No modificar Xbox ni captura.
+  -KeepAnimations          No cambiar efectos visuales.
+  -KeepStartup             No quitar entradas Run de terceros; OneDrive se controla por separado.
+  -KeepBrowserBackground   No configurar segundo plano de navegadores.
+  -SkipApps                Omitir Chrome, SumatraPDF, VLC y 7-Zip (Office se controla por separado).
+  -SkipOptimization        Solo instalaciones/limpieza; no aplica optimizaciones.
+  -SkipCleanup             No eliminar temporales del usuario.
+  -SkipUpdates             Omitir Windows Update.
+  -UpdatesOnly             Solo Windows Update (sin apps, Office, optimizacion ni limpieza). Compatible con Preview.
+  -OdtPath "C:\ruta\officedeploymenttool.exe"  ODT descargado manualmente de Microsoft; se verifica firma.
+  -Restore                 Restaurar ajustes del ultimo respaldo de optimizacion, del mismo equipo/usuario.
+  -RestoreFrom "C:\ProgramData\TECNOFIX-PostInstall\...\Cambios.clixml"  Restaurar ese respaldo concreto.
+
+EJEMPLOS
+EXO con Office de 32 bits (si es tu eleccion):
+  tecnofix.cmd -OfficeBits 32
+Sin licencia Office, usar LibreOffice:
+  tecnofix.cmd -Office LibreOffice
+Solo optimizacion, sin instalar software ni actualizaciones:
+  tecnofix.cmd -SkipApps -Office None -SkipUpdates
+Solo Windows Update, tambien despues de reiniciar:
+  tecnofix.cmd -UpdatesOnly
+Instalar aplicaciones sin cambiar configuracion ni ejecutar Windows Update:
+  tecnofix.cmd -SkipOptimization -SkipCleanup -SkipUpdates
+Conservar Xbox y OneDrive:
+  tecnofix.cmd -KeepXbox -KeepOneDrive
+Restaurar configuracion:
+  tecnofix.cmd -Restore
+
+INFORMES Y VALIDACION
+Carpeta: C:\ProgramData\TECNOFIX-PostInstall\<fecha-hora-id> (administradores y SYSTEM).
+Resultados.csv: OK, AVISO, ERROR, OMITIDO por operacion; Ejecucion.log: transcripcion.
+Cambios.clixml: valores originales del registro y servicios antes de cada cambio.
+Antes.clixml / Despues.clixml: instantaneas RAM total/libre y espacio; NO son benchmark ni evidencia de aceleracion.
+Inicio.csv / Apps.txt: inventarios cuando corresponda. Office-configuration.xml: configuracion sin claves.
+Se intenta crear un punto de restauracion, pero puede estar deshabilitado o no disponible; el respaldo individual es independiente. Restore revierte los ajustes registrados, no desinstala aplicaciones, no restaura archivos eliminados ni revierte cambios posteriores ajenos al script. Usar pronto, con el mismo usuario y comprobar tras reiniciar.
+Codigos: 0 sin avisos/errores registrados; 1 hay errores; 2 fallo de lanzador/elevacion; 3 hay avisos sin errores. Un codigo 0 no certifica licencias, compatibilidad fisica, drivers, aplicacion efectiva de politicas ni velocidad.
+PRUEBA RECOMENDADA: primero VM de Windows 10 22H2 y otra de Windows 11 o equipo de pruebas, snapshot antes. Preview, ejecucion completa, reinicio, comprobacion de apps/Windows Update y Restore. En equipo real, medir en condiciones iguales tras actualizaciones (5 min de reposo; RAM disponible, CPU y apertura de Word/Chrome), no comparar una captura durante instalaciones con otra en reposo.
+Validacion de esta entrega: bash -n, inspeccion estatica y comprobacion del ZIP. No se pudo ejecutar PowerShell, WUA, ODT, WinGet ni instaladores en Windows desde el entorno de creacion. Es una primera version para validar, no una herramienta certificada.
+
+FUENTES PRINCIPALES (consultadas 12/12/2026)
+https://learn.microsoft.com/office/ltsc/2024/deploy
+https://learn.microsoft.com/office/ltsc/2024/overview
+https://www.microsoft.com/en-us/download/details.aspx?id=49117
+https://learn.microsoft.com/microsoft-365-apps/deploy/office-deployment-tool-configuration-options
+https://learn.microsoft.com/lifecycle/office-windows-configuration-matrix
+https://learn.microsoft.com/windows/package-manager/winget/
+https://learn.microsoft.com/windows/package-manager/winget/install
+https://learn.microsoft.com/windows/package-manager/winget/troubleshooting
+https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows
+https://support.microsoft.com/en-us/windows/experience/startup-boot/configure-startup-applications-in-windows
+https://learn.microsoft.com/en-us/deployedge/microsoft-edge-browser-policies/startupboostenabled
+https://learn.microsoft.com/en-us/deployedge/microsoft-edge-browser-policies/backgroundmodeenabled
+https://support.microsoft.com/en-us/edge/why-can-t-i-uninstall-microsoft-edge
+https://chromeenterprise.google/intl/en_us/policies/
+https://support.microsoft.com/en-us/onedrive/turn-off-disable-or-uninstall-onedrive
+https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services
+https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services (referencia de funciones de servicios; NO extrapolar toda la lista a PC domesticos)
+https://learn.microsoft.com/windows/client-management/mdm/policy-csp-ApplicationManagement
+https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/how-to-determine-the-appropriate-page-file-size-for-64-bit-versions-of-windows
+https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/defragment-optimize-your-data-drives-in-windows
+
+https://learn.microsoft.com/windows/win32/api/wuapi/nf-wuapi-iupdatesearcher-search
+https://learn.microsoft.com/en-us/windows/win32/wua_sdk/searching--downloading--and-installing-updates
+https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ff357803(v=vs.85)
+https://learn.microsoft.com/en-us/windows/deployment/update/waas-wu-settings
+
+REANUDACION DURADERA (1.4)
+- Requiere cuenta final administradora y elevacion de la misma cuenta; no guarda contrasenas ni configura inicio automatico de sesion. La tarea temporal TECNOFIX-PostInstall-Resume se dispara 45 segundos despues de iniciar sesion. El motor se copia a una carpeta local protegida de ProgramData; puede retirarse el USB una vez iniciada la intervencion.
+- Guarda el estado antes y despues de cada etapa; se conserva el respaldo de configuracion y el informe en la misma carpeta de ejecucion. Una etapa interrumpida puede volver a intentarse; los instaladores comprueban aplicaciones ya presentes. No es una reanudacion byte a byte del instalador. No se repiten etapas ya registradas; los errores se conservan en el informe y pueden requerir intervencion manual.
+- Reinicio manual por defecto. Desde el menu se puede autorizar reinicio automatico (-AutoRestart), con aviso de 30 segundos, sin forzar cierre de programas. No desatender el equipo si requiere PIN/contrasena. Hasta seis reinicios solicitados; hasta ocho intentos de una etapa consecutiva. Si se supera el limite, se detiene la reanudacion automatica y se conserva el estado.
+- Opcion 10 / -Resume: reanudar manualmente desde la misma cuenta; si todavia falta reiniciar, no repite instalaciones. Opcion 11 / -CancelResume: cancelar tarea y estado activo; conserva aplicaciones, cambios e informes. No restaura cambios; para ello usar Restore despues de cancelar. No inicia una segunda intervencion si hay una pendiente.
+- Codigo 4: trabajo pendiente, no equivale a finalizacion. Al finalizar se quita la tarea temporal y el estado activo, no los informes. La copia local del motor se conserva junto a los informes. No entrega el equipo hasta comprobar que termino y no hay actualizaciones/reinicios pendientes.
+- En caso de corte de energia se puede recuperar la ultima etapa guardada, no garantiza la integridad de un instalador interrumpido. Los instaladores de terceros pueden requerir accion manual; revisar errores y licencias. No probado en Windows en este entorno; validar primero en VM Windows 10 y 11.
+
+Verificar-sintaxis.cmd comprueba la sintaxis PowerShell con el analizador nativo de Windows sin ejecutar los scripts ni modificar el equipo. No valida el funcionamiento real.
+
+
+CORRECCIONES 12/12/2026 (originales en la carpeta _original_1.4)
+- La ventana elevada y la de reanudacion esperan Enter antes de cerrarse. Con -AutoRestart no esperan antes de reiniciar.
+- El minimo de RAM para Office usa la memoria instalada, no la visible para Windows.
+- -Restore elige el ultimo respaldo que tenga cambios. Revierte solo esa ejecucion; para una anterior usar -RestoreFrom.
+- Si WinGet informa otra instalacion en curso, la etapa queda pendiente (codigo 4) en vez de darse por fallida.
+- Corregidos el codigo de salida 2 al cancelar UAC y la comprobacion de cuenta tras elevar.
+- Al reiniciar usar Reiniciar, no Apagar: con Inicio rapido, apagar no cuenta como reinicio.
+- No ejecutar por Escritorio remoto: el script no reconoce la cuenta y se niega a continuar.
+- La tarea de inicio se borra al terminar. Tambien se borra si queda sin estado o con un estado ilegible, y la opcion 11 puede cancelar en ese caso.
+
+VERSION 1.5 (reemplaza lo que arriba contradiga)
+ANTES DE EJECUTAR EN UN EQUIPO
+  1. Copiar toda la carpeta a C:\TECNOFIX.  2. Correr: tecnofix.cmd -Preview   3. Correr: tecnofix.cmd
+  Dejar el cargador conectado y no cerrar la tapa.
+  El equipo debe tener Internet (cable o datos del celular por USB si no hay driver de Wi-Fi).
+FRENO DE EMERGENCIA (si la reanudacion no se detiene; CMD como administrador)
+  Primero cerrar la ventana de TECNOFIX (o Ctrl+C) y comprobar que ya no esta corriendo.
+  schtasks /delete /tn TECNOFIX-PostInstall-Resume /f
+  del C:\ProgramData\TECNOFIX-PostInstall\Activo.clixml
+NOVEDADES
+- Sin Internet: espera 5 minutos; las etapas de red quedan pendientes y las demas continuan.
+- Una etapa con errores se intenta 3 veces seguidas. Las de red pasan ademas a otras 2 rondas (inicio de sesion u opcion 10). Despues se cierran con error y se borra la tarea.
+- La tarea de reanudacion deja de dispararse a los 7 dias como maximo. Limite: 8 reinicios.
+- Activa Proteccion del sistema y crea el punto de restauracion. Restore no la desactiva.
+- Windows Update incluye controladores, sin BIOS/firmware. Omitir con -SkipDrivers.
+- -OfficeLanguage Auto|MatchOS|es-es|es-mx. Auto usa el idioma de Windows si es espanol; si no, es-es.
+- -RemoveTrialOffice: quita Microsoft 365 Hogar preinstalado, solo si no hay otros productos Office y se escribe QUITAR.
+- -Restore revierte todos los respaldos pendientes y no vuelve a deshabilitar Windows Update (salvo -RestoreServices). -RestoreFrom restaura uno solo.
+- Resumen en el Escritorio: TECNOFIX-resumen.txt. Borrarlo antes de entregar el equipo.
+- En pantalla: contador 'Etapa N de M' con hora de inicio. Office muestra su ventana de progreso y hay que pulsar Cerrar al terminar.
+- 1.5.1: corrige un bucle que repetia "Instalando/reparando WinGet" sin fin. Barra de progreso en pantalla; el detalle de WinGet queda en Detalle.log, en la carpeta del informe.
+- 1.5.2: si WinGet no puede instalar Chrome (por ejemplo, hash desactualizado), usa el MSI oficial de Google y verifica su firma.
+- 1.5.3: instala los controladores que antes se descartaban por 'requiere intervencion'; avisa dispositivos sin controlador; reinicio automatico activado por defecto (tambien al reanudar); la pantalla no se apaga y un clic en la ventana ya no la pausa.
+- Opcion 12 (tecnofix-wu.ps1): diagnostico y reparacion de Windows Update, independiente del postinstalado. La reparacion de WaaSAssessment es avanzada, no oficial de Microsoft, y pide escribir REPARAR; respaldos en C:\ProgramData\TECNOFIX-WU.
+- 1.5.4: las optimizaciones desinstalan OneDrive por defecto (KeepOneDrive lo conserva; no se toca si hay cuenta o carpetas sincronizadas). No borra archivos. Restore no lo reinstala.
+- 1.5.5: OneDrive se desinstala aunque haya una cuenta vinculada; solo se conserva si hay otro usuario real o archivos que estan solo en la nube (el motivo figura en el aviso). 'Ya instalado' pasa a OK.
+- 1.5.6: ademas de desinstalar OneDrive, quita su inicio, panel del Explorador, tareas y la instalacion en cuentas nuevas, y devuelve Escritorio/Documentos/Imagenes al equipo. Restore revierte los valores de registro del usuario y equipo, no la desinstalacion, los archivos movidos, las tareas ni el perfil Default.
+- 1.6: opcion 13 revisa el equipo y ejecuta solo lo pendiente; opcion 14 instala programas sueltos; opcion 15 muestra la activacion y carga claves propias de Windows u Office (herramientas oficiales). Copiar TODOS los archivos de la carpeta.
+- 1.6 (revision): el desinstalador de OneDrive debe estar firmado por Microsoft; una carpeta solo se devuelve al equipo si no hay nombres repetidos; Restore no vuelve a apuntar esas carpetas a OneDrive.
+- 1.7: nuevas optimizaciones en tres niveles (Conservadora, Intermedia, Total); la pasada completa usa Intermedia. Opcion 16: por nivel o una por una. Opcion 17 y etapa Predeterminados: asigna Chrome, SumatraPDF, VLC y 7-Zip donde Windows lo permite; lo ya elegido por el usuario se cambia a mano. Quitar apps, componentes y predeterminados no se revierten con Restore.
+- 1.7: opcion 18 (y pregunta antes de la pasada completa y de la opcion 16): propone quitar antivirus de prueba, juegos, promociones y extras del fabricante. No toca controladores ni actualizadores. No se revierte.
+- 1.7 (revision): las opciones 1, 2 y 13 quitan sin preguntar antivirus de prueba (McAfee, Norton), promociones, extras del fabricante y Microsoft 365 de fabrica sin cuenta iniciada. Opcion 18: mantenimiento (quitar y optimizar). Opcion 19: borrar rastros. Opcion 20: elegir a mano.
+- 1.7 (revision 2): en equipos en uso (13 y 18) no se quitan solas las redes ni apps de entretenimiento (Spotify, Netflix, Disney, Facebook). -Preview lista lo que se quitaria. Borrar rastros elimina tambien el resumen del Escritorio.
+- 1.7 (revision 3): borrar rastros conserva los respaldos de restauracion. En equipos en uso (13, 18 y 20) se muestra la lista marcada y se desmarca lo que el cliente conserva; las opciones 1 y 2 siguen quitando solas.
+- 1.7 (revision 4): las listas se manejan con flechas, barra espaciadora, Enter y Esc (tecnofix-lista.ps1).
