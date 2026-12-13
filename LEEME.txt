@@ -187,3 +187,4 @@ NOVEDADES
 - 1.7 (revision 2): en equipos en uso (13 y 18) no se quitan solas las redes ni apps de entretenimiento (Spotify, Netflix, Disney, Facebook). -Preview lista lo que se quitaria. Borrar rastros elimina tambien el resumen del Escritorio.
 - 1.7 (revision 3): borrar rastros conserva los respaldos de restauracion. En equipos en uso (13, 18 y 20) se muestra la lista marcada y se desmarca lo que el cliente conserva; las opciones 1 y 2 siguen quitando solas.
 - 1.7 (revision 4): las listas se manejan con flechas, barra espaciadora, Enter y Esc (tecnofix-lista.ps1).
+- 1.7 (revision 5): la lista de quitar programas incluye las apps de Windows que sobran (Skype, OneNote, Teams personal, Copilot, Cortana y otras).

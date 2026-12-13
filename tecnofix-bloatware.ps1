@@ -19,6 +19,10 @@ $personal='corel|\bnero\b|roxio|winzip|filmora|musicmaker|samsung ?notes|digital
 # Vendor multimedia and productivity extras.
 $extras='cyberlink|powerdirector|photodirector|powerdvd|power media|media ?suite|photo ?director|hp ?documentation|hp ?connection|quick ?drop|hp ?privacy|my ?hp\b|smart ?connect|smart ?meeting|ai ?now|msi ?help ?desk|samsung ?studio|smart ?things|galaxy ?book ?experience|virtoo|pc ?manuals|pc ?mover|audio ?recorder'
 
+# Microsoft apps that ship with Windows, by exact package name.
+$windowsJunk=@('Microsoft.SkypeApp','Microsoft.Office.OneNote','MicrosoftTeams','Microsoft.Copilot','Microsoft.549981C3F5F10','Microsoft.BingNews','Microsoft.Getstarted','Microsoft.GetHelp','Microsoft.MicrosoftSolitaireCollection','Microsoft.MicrosoftOfficeHub','Microsoft.MixedReality.Portal','Microsoft.Microsoft3DViewer','Microsoft.3DBuilder','Microsoft.Print3D','Microsoft.MSPaint','Microsoft.People','Microsoft.WindowsMaps','Microsoft.WindowsFeedbackHub','Microsoft.OneConnect','Microsoft.Wallet','Clipchamp.Clipchamp','Microsoft.PowerAutomateDesktop')
+# Useful to some people: listed unmarked.
+$windowsOptional=@('Microsoft.BingWeather','Microsoft.YourPhone','Microsoft.Todos','Microsoft.ZuneVideo','microsoft.windowscommunicationsapps','Microsoft.XboxApp','Microsoft.GamingApp','Microsoft.XboxGamingOverlay','Microsoft.MicrosoftStickyNotes','Microsoft.WindowsSoundRecorder','Microsoft.WindowsAlarms')
 function Get-Group([string]$Name) {
     if ($Name -match $antivirus) { return 'Antivirus' }
     if ($Name -match $keep) { return 'Proteger' }
@@ -42,8 +46,8 @@ function Get-Installed {
     }
     # Store packages: only the recognised ones are offered; the rest belong to Windows.
     foreach ($a in @(Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object { -not $_.NonRemovable -and -not $_.IsFramework })) {
-        $group=Get-Group ([string]$a.Name)
-        if ($group -in @('Antivirus','Sobra','Extra','Social','Usuario')) { [pscustomobject]@{Name=$a.Name;Publisher='';Group=$group;Kind='Store';Id=$a.PackageFullName;Msi=$false;Command='';PerUser=$true;Key=''} }
+        $group=if ($windowsJunk -contains $a.Name) {'Windows'} elseif ($windowsOptional -contains $a.Name) {'WindowsOpcional'} else {Get-Group ([string]$a.Name)}
+        if ($group -in @('Antivirus','Sobra','Extra','Social','Usuario','Windows','WindowsOpcional')) { [pscustomobject]@{Name=$a.Name;Publisher='';Group=$group;Kind='Store';Id=$a.PackageFullName;Msi=$false;Command='';PerUser=$true;Key=''} }
     }
 }
 # A signed-in account usually means the subscription is being paid.
@@ -110,7 +114,7 @@ $all=@(Get-Installed)
 if ($Auto) {
     $signedIn=Test-OfficeSignIn
     $report=@()
-    $groups=@('Sobra','Extra','Social','OfficeFabrica')
+    $groups=@('Sobra','Extra','Social','OfficeFabrica','Windows')
     # Uninstallers that may need a click go first, while the technician is still at the PC.
     $targets=@($all | Where-Object { $_.Group -in $groups -or ($_.Group -eq 'Antivirus' -and $_.Name -match $autoAntivirus) } | Sort-Object @{Expression={ if ($_.Group -eq 'Antivirus') {0} elseif ($_.Kind -eq 'Programa' -and -not $_.Msi) {1} else {2} }},Name)
     foreach ($item in $targets) {
@@ -132,16 +136,18 @@ $signedIn=Test-OfficeSignIn
 $sections=@(
     @('OfficeFabrica','Office de fabrica'),
     @('Antivirus','Antivirus'),
+    @('Windows','Apps de Windows que sobran'),
     @('Sobra','Juegos y promociones'),
     @('Social','Redes y entretenimiento'),
     @('Extra','Extras del fabricante'),
     @('Usuario','Pueden ser compras o tener datos del usuario'),
+    @('WindowsOpcional','Otras apps de Windows (sin marcar)'),
     @('Otro','Otros programas instalados (sin marcar)'))
 $list=@()
 foreach ($section in $sections) {
     foreach ($item in @($all | Where-Object Group -eq $section[0] | Sort-Object Name)) {
         $note=if ($section[0] -eq 'OfficeFabrica' -and $signedIn) {'  (HAY UNA CUENTA INICIADA: puede estar pagado)'} else {''}
-        $list+=[pscustomobject]@{Text=("{0}  {1}{2}" -f $item.Name,$item.Publisher,$note);Group=$section[1];Checked=($section[0] -ne 'Otro');Help='';Item=$item}
+        $list+=[pscustomobject]@{Text=("{0}  {1}{2}" -f $item.Name,$item.Publisher,$note);Group=$section[1];Checked=($section[0] -notin @('Otro','WindowsOpcional'));Help='';Item=$item}
     }
 }
 $protected=@($all | Where-Object Group -eq 'Proteger').Count
