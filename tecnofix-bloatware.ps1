@@ -85,11 +85,16 @@ function Uninstall-Item($Item) {
         $command=Get-SafeCommand $Item.Command
         if (-not $command) { return 'no se pudo lanzar su desinstalador: quitarlo a mano desde Configuracion' }
         $arguments=[string]$command.Args
-        if ($Item.Group -eq 'OfficeFabrica') { $arguments+=' DisplayLevel=False forceappshutdown=True' }
+        if ($Item.Group -eq 'OfficeFabrica') {
+            # Unattended only on a new PC. On a PC in use, open documents must not be closed.
+            if (-not $Auto -and (Get-Process WINWORD,EXCEL,POWERPNT,OUTLOOK,ONENOTE -ErrorAction SilentlyContinue)) { return 'hay programas de Office abiertos: guardar, cerrarlos y volver a quitarlo' }
+            $arguments+=' DisplayLevel=False'
+            if ($Auto) { $arguments+=' forceappshutdown=True' }
+        }
         elseif ([IO.Path]::GetFileName($command.Exe) -match '^unins\d{3}\.exe$' -and $arguments -notmatch 'SILENT') { $arguments+=' /VERYSILENT /SUPPRESSMSGBOXES /NORESTART' }
         $start=@{FilePath=$command.Exe;PassThru=$true}
         if ($arguments.Trim()) { $start.ArgumentList=$arguments.Trim() }
-        if ($script:OpenWindow -and -not $script:OpenWindow.HasExited) { return 'hay otro desinstalador abierto: quitarlo despues con la opcion 20' }
+        if ($script:OpenWindow -and -not $script:OpenWindow.HasExited) { return 'hay otro desinstalador abierto: quitarlo despues con Programas > Quitar programas' }
         Say '  Si aparece una ventana del desinstalador, completarla; el proceso sigue solo.' Yellow
         $process=Start-Process @start
         Wait-Removal $Item.Key $process
@@ -147,7 +152,7 @@ $list=@()
 foreach ($section in $sections) {
     foreach ($item in @($all | Where-Object Group -eq $section[0] | Sort-Object Name)) {
         $note=if ($section[0] -eq 'OfficeFabrica' -and $signedIn) {'  (HAY UNA CUENTA INICIADA: puede estar pagado)'} else {''}
-        $list+=[pscustomobject]@{Text=("{0}  {1}{2}" -f $item.Name,$item.Publisher,$note);Group=$section[1];Checked=($section[0] -notin @('Otro','WindowsOpcional'));Help='';Item=$item}
+        $list+=[pscustomobject]@{Text=("{0}  {1}{2}" -f $item.Name,$item.Publisher,$note);Group=$section[1];Checked=($section[0] -notin @('Otro','WindowsOpcional'));Help=$(if ("$($item.Name)" -match 'OneNote') {'OneNote: las notas locales que no esten sincronizadas se pierden.'} else {''});Item=$item}
     }
 }
 $protected=@($all | Where-Object Group -eq 'Proteger').Count

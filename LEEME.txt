@@ -1,4 +1,4 @@
-TECNOFIX POSTINSTALL 1.5 | 12/12/2026
+TECNOFIX POSTINSTALL 1.8 | 13/12/2026
 ====================================
 OBJETIVO
 Instalaciones nuevas de Windows 10 22H2 y Windows 11 x64 (Intel/AMD), para usuario domestico. No usar en equipos unidos a dominio ni sobre una instalacion usada sin revisar el perfil. No es un activador ni una herramienta de reparacion de Windows Update.
@@ -18,18 +18,22 @@ INICIO RAPIDO
 5. Si se solicita reinicio, reiniciar e iniciar sesion en la misma cuenta; revisar Resultados.csv y Ejecucion.log al finalizar.
 6. Comprobar Windows Update/ESU y las licencias; configurar Chrome/PDF/VLC como predeterminados desde Configuracion si el usuario asi lo desea. Abrir Word, Excel, PowerPoint, Chrome, SumatraPDF y VLC. Verificar Wi-Fi, audio, impresora, suspension y estabilidad.
 
-MENU INTERACTIVO (nuevo en 1.3)
-Doble clic en tecnofix.cmd o ejecutarlo sin argumentos desde CMD.
-1 Completa Office 64 bits; 2 Completa Office 32 bits; 3 Personalizada;
-4 Solo Windows Update; 5 Optimizacion y limpieza; 6 Solo apps y Office;
-7 Solo limpieza; 8 Simulacion; 9 Restauracion; 10 Reanudar; 11 Cancelar; 0 Salir.
-La opcion 3 permite configurar todas las opciones sin memorizar parametros.
-Cada ejecucion muestra su configuracion y pide confirmacion. Regresa al menu.
-Los comandos directos con parametros y Bash siguen funcionando como antes.
-Los comandos sin argumentos desde Bash ejecutan el motor directamente, sin menu.
+MENU (1.8)
+Doble clic en tecnofix.cmd. Se maneja con flechas y Enter (o el numero); Esc vuelve.
+En las listas con [X], la barra espaciadora marca o desmarca y Enter acepta.
+Cada categoria empieza con su opcion AUTOMATICO (varias acciones en cadena) y sigue con acciones sueltas.
+1. Equipo nuevo (post-instalacion): automatico (preparar todo), instalar programas, instalar Office,
+   actualizar Windows y controladores, completar lo que falta, simular.
+2. Mantenimiento de un equipo en uso: automatico (lista para quitar, optimizar, limpiar), quitar programas,
+   actualizar, borrar temporales, completar lo que falta. La optimizacion de esta categoria no desinstala
+   apps: eso se decide en la lista.
+3. Optimizacion: elegir varias de la lista, o nivel conservador, intermedio o total.
+4. Programas: automatico (quitar, instalar, predeterminados), quitar, instalar, Office, predeterminados.
+5. Reparacion y licencias: revision del equipo, estado, Windows Update, licencias, restaurar ajustes.
+6. Cierre y pendientes: estado final y borrar rastros, reanudar, cancelar, borrar rastros.
+Antes de ejecutar muestra lo que va a hacer o pide confirmacion. Regresa al menu.
+Los comandos directos con parametros y Bash siguen funcionando como antes (sin menu).
 Despues de reiniciar, iniciar sesion con la misma cuenta; se reanuda automaticamente.
-Validacion 1.3: inspeccion estatica del menu, correspondencia de parametros,
-verificacion del ZIP y bash -n; pendiente prueba del menu en CMD/Windows.
 
 INSTALACIONES
 - Google.Chrome, SumatraPDF.SumatraPDF, VideoLAN.VLC y 7zip.7zip por WinGet (sin fijar version). Version mas reciente publicada en el catalogo compatible, que puede tener demora respecto del fabricante. WinGet conserva comprobacion de integridad; si falla la actualizacion del catalogo se informa.
@@ -135,7 +139,7 @@ REANUDACION DURADERA (1.4)
 - Requiere cuenta final administradora y elevacion de la misma cuenta; no guarda contrasenas ni configura inicio automatico de sesion. La tarea temporal TECNOFIX-PostInstall-Resume se dispara 45 segundos despues de iniciar sesion. El motor se copia a una carpeta local protegida de ProgramData; puede retirarse el USB una vez iniciada la intervencion.
 - Guarda el estado antes y despues de cada etapa; se conserva el respaldo de configuracion y el informe en la misma carpeta de ejecucion. Una etapa interrumpida puede volver a intentarse; los instaladores comprueban aplicaciones ya presentes. No es una reanudacion byte a byte del instalador. No se repiten etapas ya registradas; los errores se conservan en el informe y pueden requerir intervencion manual.
 - Reinicio manual por defecto. Desde el menu se puede autorizar reinicio automatico (-AutoRestart), con aviso de 30 segundos, sin forzar cierre de programas. No desatender el equipo si requiere PIN/contrasena. Hasta seis reinicios solicitados; hasta ocho intentos de una etapa consecutiva. Si se supera el limite, se detiene la reanudacion automatica y se conserva el estado.
-- Opcion 10 / -Resume: reanudar manualmente desde la misma cuenta; si todavia falta reiniciar, no repite instalaciones. Opcion 11 / -CancelResume: cancelar tarea y estado activo; conserva aplicaciones, cambios e informes. No restaura cambios; para ello usar Restore despues de cancelar. No inicia una segunda intervencion si hay una pendiente.
+- Cierre y pendientes > Reanudar / -Resume: reanudar manualmente desde la misma cuenta; si todavia falta reiniciar, no repite instalaciones. Cierre y pendientes > Cancelar / -CancelResume: cancelar tarea y estado activo; conserva aplicaciones, cambios e informes. No restaura cambios; para ello usar Restore despues de cancelar. No inicia una segunda intervencion si hay una pendiente.
 - Codigo 4: trabajo pendiente, no equivale a finalizacion. Al finalizar se quita la tarea temporal y el estado activo, no los informes. La copia local del motor se conserva junto a los informes. No entrega el equipo hasta comprobar que termino y no hay actualizaciones/reinicios pendientes.
 - En caso de corte de energia se puede recuperar la ultima etapa guardada, no garantiza la integridad de un instalador interrumpido. Los instaladores de terceros pueden requerir accion manual; revisar errores y licencias. No probado en Windows en este entorno; validar primero en VM Windows 10 y 11.
 
@@ -150,7 +154,7 @@ CORRECCIONES 12/12/2026 (originales en la carpeta _original_1.4)
 - Corregidos el codigo de salida 2 al cancelar UAC y la comprobacion de cuenta tras elevar.
 - Al reiniciar usar Reiniciar, no Apagar: con Inicio rapido, apagar no cuenta como reinicio.
 - No ejecutar por Escritorio remoto: el script no reconoce la cuenta y se niega a continuar.
-- La tarea de inicio se borra al terminar. Tambien se borra si queda sin estado o con un estado ilegible, y la opcion 11 puede cancelar en ese caso.
+- La tarea de inicio se borra al terminar. Tambien se borra si queda sin estado o con un estado ilegible, y Cierre y pendientes > Cancelar sirve tambien en ese caso.
 
 VERSION 1.5 (reemplaza lo que arriba contradiga)
 ANTES DE EJECUTAR EN UN EQUIPO
@@ -163,7 +167,7 @@ FRENO DE EMERGENCIA (si la reanudacion no se detiene; CMD como administrador)
   del C:\ProgramData\TECNOFIX-PostInstall\Activo.clixml
 NOVEDADES
 - Sin Internet: espera 5 minutos; las etapas de red quedan pendientes y las demas continuan.
-- Una etapa con errores se intenta 3 veces seguidas. Las de red pasan ademas a otras 2 rondas (inicio de sesion u opcion 10). Despues se cierran con error y se borra la tarea.
+- Una etapa con errores se intenta 3 veces seguidas. Las de red pasan ademas a otras 2 rondas (inicio de sesion o Reanudar). Despues se cierran con error y se borra la tarea.
 - La tarea de reanudacion deja de dispararse a los 7 dias como maximo. Limite: 8 reinicios.
 - Activa Proteccion del sistema y crea el punto de restauracion. Restore no la desactiva.
 - Windows Update incluye controladores, sin BIOS/firmware. Omitir con -SkipDrivers.
@@ -175,7 +179,7 @@ NOVEDADES
 - 1.5.1: corrige un bucle que repetia "Instalando/reparando WinGet" sin fin. Barra de progreso en pantalla; el detalle de WinGet queda en Detalle.log, en la carpeta del informe.
 - 1.5.2: si WinGet no puede instalar Chrome (por ejemplo, hash desactualizado), usa el MSI oficial de Google y verifica su firma.
 - 1.5.3: instala los controladores que antes se descartaban por 'requiere intervencion'; avisa dispositivos sin controlador; reinicio automatico activado por defecto (tambien al reanudar); la pantalla no se apaga y un clic en la ventana ya no la pausa.
-- Opcion 12 (tecnofix-wu.ps1): diagnostico y reparacion de Windows Update, independiente del postinstalado. La reparacion de WaaSAssessment es avanzada, no oficial de Microsoft, y pide escribir REPARAR; respaldos en C:\ProgramData\TECNOFIX-WU.
+- Windows Update (tecnofix-wu.ps1): diagnostico y reparacion de Windows Update, independiente del postinstalado. La reparacion de WaaSAssessment es avanzada, no oficial de Microsoft, y pide escribir REPARAR; respaldos en C:\ProgramData\TECNOFIX-WU.
 - 1.5.4: las optimizaciones desinstalan OneDrive por defecto (KeepOneDrive lo conserva; no se toca si hay cuenta o carpetas sincronizadas). No borra archivos. Restore no lo reinstala.
 - 1.5.5: OneDrive se desinstala aunque haya una cuenta vinculada; solo se conserva si hay otro usuario real o archivos que estan solo en la nube (el motivo figura en el aviso). 'Ya instalado' pasa a OK.
 - 1.5.6: ademas de desinstalar OneDrive, quita su inicio, panel del Explorador, tareas y la instalacion en cuentas nuevas, y devuelve Escritorio/Documentos/Imagenes al equipo. Restore revierte los valores de registro del usuario y equipo, no la desinstalacion, los archivos movidos, las tareas ni el perfil Default.
@@ -188,3 +192,4 @@ NOVEDADES
 - 1.7 (revision 3): borrar rastros conserva los respaldos de restauracion. En equipos en uso (13, 18 y 20) se muestra la lista marcada y se desmarca lo que el cliente conserva; las opciones 1 y 2 siguen quitando solas.
 - 1.7 (revision 4): las listas se manejan con flechas, barra espaciadora, Enter y Esc (tecnofix-lista.ps1).
 - 1.7 (revision 5): la lista de quitar programas incluye las apps de Windows que sobran (Skype, OneNote, Teams personal, Copilot, Cortana y otras).
+- 1.8: menu reorganizado por categorias (ver MENU arriba). Los numeros de opcion de las notas 1.6 y 1.7 son del menu anterior. -SkipDefaults omite los predeterminados; -NoAutoRestart desactiva el reinicio automatico al reanudar.

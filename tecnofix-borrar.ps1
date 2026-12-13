@@ -17,10 +17,10 @@ $state=Join-Path $data 'Activo.clixml'
 if (Test-Path -LiteralPath $state) {
     $finished=$false
     try { $finished=[bool](Import-Clixml -LiteralPath $state).Finished } catch { }
-    if (-not $finished) { Say 'Hay una intervencion sin terminar. Terminarla (opcion 10) o cancelarla (opcion 11) antes de borrar.' Yellow; Stop-Here 1 }
+    if (-not $finished) { Say 'Hay una intervencion sin terminar. Reanudarla o cancelarla (menu Cierre y pendientes) antes de borrar.' Yellow; Stop-Here 1 }
 }
 Say 'Se borran TECNOFIX, sus informes y la tarea programada de este equipo.' Yellow
-Say 'Se conservan los respaldos: para restaurar, abrir TECNOFIX desde el pendrive (opcion 9).' Yellow
+Say 'Se conservan los respaldos: para restaurar, abrir TECNOFIX desde el pendrive: Reparacion y licencias > Restaurar.' Yellow
 if ((Read-Host 'Continuar [S/N]').Trim().ToUpperInvariant() -ne 'S') { Stop-Here 0 }
 Unregister-ScheduledTask -TaskName 'TECNOFIX-PostInstall-Resume' -Confirm:$false -ErrorAction SilentlyContinue
 $failed=@()

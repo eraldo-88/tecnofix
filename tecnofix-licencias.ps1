@@ -35,7 +35,9 @@ function Set-OfficeKey {
     if (-not $ospp) { Say 'No se encontro Office instalado (ospp.vbs).' Yellow; return }
     $key=Read-Key
     if (-not $key) { Invoke-Vbs $ospp @('/dstatus'); return }
-    Invoke-Vbs $ospp @("/inpkey:$key")
+    & (Join-Path $env:SystemRoot 'System32\cscript.exe') //nologo $ospp "/inpkey:$key" | Tee-Object -Variable lines | Out-Host
+    # ospp.vbs ends with exit code 0 even when it rejects the key.
+    if ($LASTEXITCODE -ne 0 -or ($lines -join ' ') -notmatch '(?i)successful|correctamente') { Say 'Office no acepto la clave; no se intenta activar.' Red; return }
     Invoke-Vbs $ospp @('/act')
 }
 

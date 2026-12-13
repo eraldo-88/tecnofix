@@ -77,6 +77,7 @@ function Reset-Distribution {
         # The services are started again whatever happened above.
         foreach ($s in @('wuauserv','BITS')) { try { Start-Service -Name $s } catch { Say "No se pudo iniciar ${s}: $($_.Exception.Message)" Red } }
     }
+    if (@(Get-Service wuauserv,BITS | Where-Object { $_.Status -ne 'Running' }).Count) { Say 'Quedo algun servicio detenido. Reiniciar Windows y volver a diagnosticar (opcion 1).' Yellow; return }
     Say 'Listo. Reiniciar y volver a diagnosticar (opcion 1).' Green
 }
 function Repair-WaaS {

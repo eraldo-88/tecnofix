@@ -52,7 +52,9 @@ function Show-Checklist($Items,[string]$Title) {
         while ($true) {
             Write-Host "`n$Title" -ForegroundColor Cyan
             for ($i=0; $i -lt $Items.Count; $i++) { Write-Host ("  [{0}] {1,2}. {2}" -f $(if ($Items[$i].Checked) {'X'} else {' '}),($i+1),$Items[$i].Text) }
-            $answer=([string](Read-Host 'Numeros para marcar o desmarcar | Enter = aceptar | 0 = cancelar')).Trim()
+            $answer=Read-Host 'Numeros para marcar o desmarcar | Enter = aceptar | 0 = cancelar'
+            if ($null -eq $answer) { return $false }
+            $answer=$answer.Trim()
             if ($answer -eq '0') { return $false }
             if (-not $answer) { return $true }
             foreach ($n in ($answer -split '[,; ]+' | Where-Object { $_ -match '^\d+$' })) { if ([int]$n -ge 1 -and [int]$n -le $Items.Count) { $Items[[int]$n-1].Checked=-not $Items[[int]$n-1].Checked } }
@@ -76,5 +78,51 @@ function Show-Checklist($Items,[string]$Title) {
             'Enter'     { Clear-Host; return $true }
             'Escape'    { Clear-Host; return $false }
         }
+    }
+}
+# Single choice menu. Items: Id, Text, Help. Returns the Id, or '' for Esc.
+function Show-Menu($Items,[string]$Title,[int]$Start=0) {
+    if (-not (Test-KeyList)) {
+        Write-Host "`n$Title" -ForegroundColor Cyan
+        for ($i=0; $i -lt $Items.Count; $i++) { Write-Host ("  {0}. {1}" -f ($i+1),$Items[$i].Text) }
+        while ($true) {
+            $answer=Read-Host 'Numero (0 = volver)'
+            if ($null -eq $answer) { return '' }
+            $answer=$answer.Trim()
+            if ($answer -eq '0') { return '' }
+            if ($answer -match '^\d+$' -and [int]$answer -ge 1 -and [int]$answer -le $Items.Count) { return $Items[[int]$answer-1].Id }
+        }
+    }
+    $cursor=[Math]::Max(0,[Math]::Min($Start,$Items.Count-1))
+    Clear-KeyBuffer
+    while ($true) {
+        $columns=80
+        try { $columns=[Console]::WindowWidth } catch { }
+        $width=[Math]::Max(40,$columns-1)
+        $rule='=' * [Math]::Min($width,64)
+        Clear-Host
+        Write-Host $rule -ForegroundColor Cyan
+        Write-Host (Format-ListLine "  $Title" $width) -ForegroundColor Cyan
+        Write-Host $rule -ForegroundColor Cyan
+        for ($i=0; $i -lt $Items.Count; $i++) {
+            $line=Format-ListLine ("{0} {1}. {2}" -f $(if ($i -eq $cursor) {'>'} else {' '}),($i+1),$Items[$i].Text) $width
+            if ($i -eq $cursor) { Write-Host $line -ForegroundColor Black -BackgroundColor Gray } else { Write-Host $line }
+        }
+        Write-Host ''
+        $text=[string]$Items[$cursor].Help
+        while ($text.Length -gt 0) {
+            $cut=if ($text.Length -le $width-2) {$text.Length} else {$text.LastIndexOf(' ',$width-2)}
+            if ($cut -le 0) { $cut=[Math]::Min($text.Length,$width-2) }
+            Write-Host ('  '+$text.Substring(0,$cut).Trim()) -ForegroundColor Gray; $text=$text.Substring($cut).Trim()
+        }
+        Write-Host "`nFlechas: moverse | Enter o numero: elegir | Esc: volver" -ForegroundColor DarkGray
+        $key=Read-ListKey
+        if ($key -eq 'UpArrow') { $cursor=($cursor+$Items.Count-1) % $Items.Count }
+        elseif ($key -eq 'DownArrow') { $cursor=($cursor+1) % $Items.Count }
+        elseif ($key -eq 'Home') { $cursor=0 }
+        elseif ($key -eq 'End') { $cursor=$Items.Count-1 }
+        elseif ($key -eq 'Enter') { Clear-Host; return $Items[$cursor].Id }
+        elseif ($key -eq 'Escape') { Clear-Host; return '' }
+        elseif ($key -match '^(D|NumPad)([1-9])$' -and [int]$Matches[2] -le $Items.Count) { Clear-Host; return $Items[[int]$Matches[2]-1].Id }
     }
 }

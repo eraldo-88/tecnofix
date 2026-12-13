@@ -9,6 +9,7 @@ param(
     [switch]$ScheduledResume,
     [switch]$CancelResume,
     [switch]$AutoRestart,
+    [switch]$NoAutoRestart,
     [ValidateSet('ProPlus','Standard','LibreOffice','None')][string]$Office='ProPlus',
     [ValidateSet('Auto','32','64')][string]$OfficeBits='Auto',
     [switch]$KeepOneDrive,
@@ -28,6 +29,7 @@ param(
     [switch]$SkipDrivers,
     [switch]$RemoveTrialOffice,
     [switch]$RemoveBloat,
+    [switch]$SkipDefaults,
     [ValidateSet('Auto','MatchOS','es-es','es-mx')][string]$OfficeLanguage='Auto',
     [switch]$RestoreServices,
     # Nivel de optimizacion, o lista exacta de optimizaciones separadas por comas.
@@ -267,10 +269,10 @@ function Get-OfficeLanguageXml {
 }
 function Write-Summary {
     try {
-        if ($script:KeepActive) { $state='PENDIENTE'; $next='Si pide reiniciar, usar Reiniciar (no Apagar) e iniciar sesion con la misma cuenta. Menu: 10 reanudar, 11 cancelar.' }
+        if ($script:KeepActive) { $state='PENDIENTE'; $next='Si pide reiniciar, usar Reiniciar (no Apagar) e iniciar sesion con la misma cuenta. En el menu: Cierre y pendientes (reanudar o cancelar).' }
         elseif ($script:ExitCode -eq 1) { $state='TERMINADO CON ERRORES'; $next='Revisar los errores de abajo y volver a ejecutar lo que falte.' }
         else { $state='TERMINADO'; $next='Revisar avisos, licencias y drivers.' }
-        $lines=@("TECNOFIX 1.7 - $(Get-Date -Format 'dd/MM/yyyy HH:mm')","Estado: $state (codigo $script:ExitCode)","Proximo paso: $next","Informes: $script:RunDir",'')
+        $lines=@("TECNOFIX 1.8 - $(Get-Date -Format 'dd/MM/yyyy HH:mm')","Estado: $state (codigo $script:ExitCode)","Proximo paso: $next","Informes: $script:RunDir",'')
         $lines+=@($script:Results | Where-Object { $_.Estado -in @('ERROR','AVISO') } | ForEach-Object { '[{0}] {1}: {2}' -f $_.Estado,$_.Paso,$_.Detalle } | Select-Object -Unique)
         Set-Content -LiteralPath (Join-Path $script:RunDir 'Resumen.txt') -Value $lines -Encoding UTF8
         if ($script:SameUser) { Set-Content -LiteralPath (Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'TECNOFIX-resumen.txt') -Value $lines -Encoding UTF8 }
@@ -713,10 +715,10 @@ function Install-Defaults {
     if (-not (Test-Path -LiteralPath $script)) { Result 'Predeterminados' 'AVISO' 'Falta tecnofix-predeterminados.ps1.'; return }
     if (-not $script:SameUser) { Result 'Predeterminados' 'OMITIDO' 'Sesion distinta.'; return }
     $report=& $script -PassThru -Apps ((Select-Apps $AppList) -join ',')
-    if (-not @($report.Items).Count) { Result 'Predeterminados' 'AVISO' 'No se encontro ningun programa instalado para asignar (usar opcion 17).'; return }
+    if (-not @($report.Items).Count) { Result 'Predeterminados' 'AVISO' 'No se encontro ningun programa instalado para asignar (menu Programas > Programas predeterminados).'; return }
     foreach ($group in ($report.Items | Group-Object App)) {
         $pending=@($group.Group | Where-Object { -not $_.Ok } | ForEach-Object Type)
-        if ($pending.Count) { Result "Predeterminado $($group.Name)" 'AVISO' "Elegir a mano (opcion 17): $($pending -join ' ')" }
+        if ($pending.Count) { Result "Predeterminado $($group.Name)" 'AVISO' "Elegir a mano (menu Programas > Programas predeterminados): $($pending -join ' ')" }
         else { Result "Predeterminado $($group.Name)" 'OK' 'Abre todos sus tipos de archivo.' }
     }
 }
@@ -900,7 +902,7 @@ $script:SameUser=($cs.UserName -and $cs.UserName -ieq $identity.Name -and (-not 
 $installedRam=(Get-CimInstance Win32_PhysicalMemory -ErrorAction SilentlyContinue | Measure-Object -Property Capacity -Sum).Sum
 if (-not $installedRam) { $installedRam=$cs.TotalPhysicalMemory }
 $ram=[int][math]::Round($installedRam/1GB)
-Write-Host "TECNOFIX 1.7 | $($os.Caption) | build $build | RAM $ram GiB | $($cs.Model)"
+Write-Host "TECNOFIX 1.8 | $($os.Caption) | build $build | RAM $ram GiB | $($cs.Model)"
 Write-Host "Office: $Office ($OfficeBits bits) | Apps: $(-not $SkipApps) | Optimizar: $(-not $SkipOptimization) | Limpieza: $(-not $SkipCleanup) | Windows Update: $(-not $SkipUpdates)"
 if ($build -lt 22000) { Write-Warning 'Windows 10: comprobar ESU y advertir que la combinacion Windows 10 22H2 + Office LTSC 2024 ya no tiene soporte completo de Microsoft. El script no activa ESU.' }
 if (-not $script:SameUser) { Write-Warning 'Ejecutar desde la sesion del usuario final con elevacion de la misma cuenta. Se omitiran los cambios HKCU y OneDrive.' }
@@ -1049,7 +1051,7 @@ function Run-Stage([string]$Name,[scriptblock]$Action,[switch]$Network) {
         if (Test-RebootPending) { Suspend-ForReboot; return }
         if ($script:PauseStage) {
             $script:KeepActive=$true
-            Result $Name 'AVISO' 'Otra instalacion en curso. Esperar y usar opcion 10 o iniciar sesion nuevamente.'
+            Result $Name 'AVISO' 'Otra instalacion en curso. Esperar y usar Cierre y pendientes > Reanudar, o iniciar sesion nuevamente.'
             Save-State; return
         }
         # A second Windows Update batch without reboot continues in the same run.
@@ -1080,7 +1082,7 @@ try {
         }
         if (-not $script:State) {
             # An unreadable state must not leave a logon task that can never be cancelled.
-            if (-not $CancelResume) { Remove-ResumeTask; throw 'Estado de reanudacion ilegible. Usar la opcion 11 para cancelarlo.' }
+            if (-not $CancelResume) { Remove-ResumeTask; throw 'Estado de reanudacion ilegible. Usar Cierre y pendientes > Cancelar.' }
             Remove-ResumeTask; Remove-Item -LiteralPath $script:ActivePath -Force
             Write-Host 'Estado ilegible eliminado y reanudacion cancelada. Los informes se conservan.'
             exit 0
@@ -1116,7 +1118,7 @@ try {
         foreach ($k in $script:State.Options.Keys) { Set-Variable -Name $k -Value $script:State.Options[$k] -Scope Script }
         if (-not $script:State.Options.ContainsKey('Tweaks')) { $Tweaks=''; $script:NoDefaults=$true }
         foreach ($r in $script:State.Results) { $script:Results.Add($r) }
-        if ($AutoRestart -and -not $ScheduledResume) { $script:State.AutoRestart=$true; Save-State }
+        if (($AutoRestart -or $NoAutoRestart) -and -not $ScheduledResume) { $script:State.AutoRestart=-not $NoAutoRestart; Save-State }
         if (Test-SameBoot $script:State.WaitBoot $boot) { Write-Host 'Todavia falta reiniciar Windows (usar Reiniciar, no Apagar). No se repiten instalaciones.'; exit 4 }
         if ($script:State.Blocked) {
             if ($ScheduledResume) {
@@ -1124,12 +1126,12 @@ try {
                 Write-Host 'Intervencion bloqueada: usar menu manualmente.'; exit 4
             }
             # The task is removed when blocked. Explicit manual resume allows a new batch.
-            $script:State.Blocked=$false; $script:State.Total=@{}; $script:State.Tries=@{}; $script:State.Reboots=0; $script:State.AutoRestart=[bool]$AutoRestart
+            $script:State.Blocked=$false; $script:State.Total=@{}; $script:State.Tries=@{}; $script:State.Reboots=0; $script:State.AutoRestart=([bool]$AutoRestart -and -not $NoAutoRestart)
         }
         $script:State.WaitBoot=''; Save-State
         if (-not $ScheduledResume -or -not (Get-ScheduledTask -TaskName $script:TaskName -TaskPath '\' -ErrorAction SilentlyContinue)) { Register-ResumeTask }
     } elseif (Test-Path -LiteralPath $script:ActivePath) {
-        throw 'Hay una intervencion pendiente. Usar opcion 10 (reanudar) u 11 (cancelar) antes de iniciar otra.'
+        throw 'Hay una intervencion pendiente. Reanudarla o cancelarla (menu Cierre y pendientes) antes de iniciar otra.'
     } else {
         $script:RunDir=Join-Path $root ((Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+([guid]::NewGuid().ToString('N').Substring(0,6)))
         New-Item -ItemType Directory -Path $script:RunDir | Out-Null
@@ -1148,7 +1150,7 @@ try {
                 if ($answer -ceq 'QUITAR') { $TrialIds=$ids -join ',' } else { $RemoveTrialOffice=$false }
             } else { $RemoveTrialOffice=$false }
             $options=@{}
-            foreach ($k in @('Office','OfficeBits','KeepOneDrive','KeepXbox','KeepAnimations','KeepStartup','KeepBrowserBackground','RemoveOneDrive','SkipApps','SkipOptimization','SkipCleanup','SkipUpdates','UpdatesOnly','OdtPath','SkipDrivers','RemoveTrialOffice','OfficeLanguage','TrialIds','RemoveBloat','AppList','Tweaks','Level')) { $options[$k]=Get-Variable -Name $k -ValueOnly; if ($options[$k] -is [System.Management.Automation.SwitchParameter]) { $options[$k]=[bool]$options[$k] } }
+            foreach ($k in @('Office','OfficeBits','KeepOneDrive','KeepXbox','KeepAnimations','KeepStartup','KeepBrowserBackground','RemoveOneDrive','SkipApps','SkipOptimization','SkipCleanup','SkipUpdates','UpdatesOnly','OdtPath','SkipDrivers','RemoveTrialOffice','OfficeLanguage','TrialIds','RemoveBloat','SkipDefaults','AppList','Tweaks','Level')) { $options[$k]=Get-Variable -Name $k -ValueOnly; if ($options[$k] -is [System.Management.Automation.SwitchParameter]) { $options[$k]=[bool]$options[$k] } }
             if ($OdtPath) {
                 # A local installer on a USB may disappear after reboot.
                 $source=(Resolve-Path -LiteralPath $OdtPath).Path; Assert-MicrosoftSigned $source
@@ -1220,7 +1222,7 @@ try {
             if (-not $SkipApps -or $Office -ne 'None') { 'Dependencias' }
             if (-not $SkipApps) { Select-Apps $AppList }
             if ($Office -ne 'None') { 'Office' }
-            if (-not $SkipApps -and -not $script:NoDefaults) { 'Predeterminados' }
+            if (-not $SkipApps -and -not $script:NoDefaults -and -not $SkipDefaults) { 'Predeterminados' }
             if (-not $SkipUpdates) { 'Windows Update' }
             if (-not $SkipOptimization) { 'Optimizacion' }
             if (-not $SkipCleanup) { 'Limpieza' }
@@ -1270,7 +1272,7 @@ try {
             foreach ($id in @(Select-Apps $AppList)) { Run-Stage $id -Network -Action { Ensure-WinGet; Install-App $id } }
         }
         if ($Office -ne 'None') { Run-Stage 'Office' -Network -Action { try { Ensure-WinGet } catch { if ($Office -eq 'LibreOffice') { throw }; Write-Warning 'WinGet no disponible para el respaldo ODT.' }; Install-Office $ram } }
-        if (-not $SkipApps -and -not $script:NoDefaults) {
+        if (-not $SkipApps -and -not $script:NoDefaults -and -not $SkipDefaults) {
             # Repeated on every pass: an application may have been installed after the previous one.
             $script:State.Done=@($script:State.Done | Where-Object { $_ -and $_ -ne 'Predeterminados' })
             $script:State.Total['Predeterminados']=0
@@ -1315,7 +1317,7 @@ try {
         if (-not $script:KeepActive) {
             if ($script:Pending.Count -and [int]$script:State.Round -lt 2) {
                 $script:State.Round=[int]$script:State.Round+1; $script:State.Tries=@{}; $script:KeepActive=$true
-                Result 'Reanudacion' 'AVISO' ('Pendiente: '+($script:Pending -join ', ')+'. Se reintenta al iniciar sesion de nuevo o con opcion 10.')
+                Result 'Reanudacion' 'AVISO' ('Pendiente: '+($script:Pending -join ', ')+'. Se reintenta al iniciar sesion de nuevo o con Cierre y pendientes > Reanudar.')
                 Save-State
             } else {
             if ($script:Pending.Count) { Result 'Reanudacion' 'ERROR' ('Sin completar tras tres rondas: '+($script:Pending -join ', ')+'.') }
