@@ -7,7 +7,7 @@ Post-instalador para Windows 10 y 11: instala aplicaciones y Office LTSC, actual
 En PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/eraldo-88/tecnofix/main/instalar.ps1 | iex
+irm https://is.gd/tecnofix | iex
 ```
 
 Descarga la version actual en `C:\TECNOFIX` y abre el menu.
