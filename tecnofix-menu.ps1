@@ -206,8 +206,16 @@ function Run-TweakList {
 function Run-InstallApps {
     . (Join-Path $PSScriptRoot 'tecnofix-estado.ps1')
     $names=Get-InstalledNames
-    $list=@(Get-TecnofixApps | ForEach-Object { $app=$_; $found=@($names | Where-Object { $_ -match $app.Match }).Count; Step-Item $app.Id $app.Name (-not $found) $(if ($found) {'Ya instalado: marcarlo lo actualiza.'} else {'No esta instalado.'}) 'Programas' })
+    $list=@(); $optional=@()
+    foreach ($app in Get-TecnofixApps) {
+        $found=[bool]@($names | Where-Object { $_ -match $app.Match }).Count
+        if ($app.Appx) { $found=[bool](Get-AppxPackage -Name $app.Appx -ErrorAction SilentlyContinue) }
+        $state=if ($found) {'Ya instalado: marcarlo lo actualiza.'} else {'No esta instalado.'}
+        if ($app.Optional) { $optional+=Step-Item $app.Id $app.Name $false "$($app.About) $state" 'Opcionales' }
+        else { $list+=Step-Item $app.Id $app.Name (-not $found) $state 'Programas' }
+    }
     $list+=Step-Item 'libre' 'LibreOffice' $false 'Alternativa gratuita a Microsoft Office.' 'Programas'
+    $list+=$optional
     $chosen=@(Select-Steps $list 'INSTALAR PROGRAMAS - [X] = se instala')
     if (-not $chosen.Count) { return }
     $ids=@($chosen | Where-Object { $_.Id -ne 'libre' } | ForEach-Object Id)
@@ -366,7 +374,7 @@ function Invoke-CloseChoice([string]$Id) {
 $categories=[ordered]@{
     'new'=@{Title='Equipo nuevo (post-instalacion)';Help='Instalar, actualizar y dejar listo un equipo recien formateado o de fabrica.';Handler='Invoke-NewPcChoice';Items=@(
         Item 'auto' 'AUTOMATICO: preparar el equipo completo' 'Muestra los pasos ya marcados: desmarcar lo que no se quiera y Enter. Es el uso habitual.'
-        Item 'apps' 'Instalar programas' 'Elegir Chrome, Sumatra PDF, VLC, 7-Zip o LibreOffice.'
+        Item 'apps' 'Instalar programas' 'Chrome, Sumatra PDF, VLC, 7-Zip, LibreOffice y opcionales: WhatsApp, Zoom, Firefox, Adobe Reader, RustDesk.'
         Item 'office' 'Instalar Office' 'Elegir edicion, arquitectura e idioma.'
         Item 'updates' 'Actualizar Windows y controladores' 'Solo actualizaciones.'
         Item 'pending' 'Completar lo que falta' 'Revisa el equipo y ofrece unicamente lo pendiente.'

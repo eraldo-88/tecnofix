@@ -34,6 +34,11 @@ Cada categoria empieza con su opcion AUTOMATICO (varias acciones en cadena) y si
 6. Cierre y pendientes: estado final y borrar rastros, reanudar, cancelar, borrar rastros.
 Antes de ejecutar muestra lo que va a hacer o pide confirmacion. Regresa al menu.
 
+PROGRAMAS OPCIONALES (Instalar programas, desmarcados)
+WhatsApp (Microsoft Store), Zoom, Firefox en espanol, Adobe Acrobat Reader (WinGet) y RustDesk (publicacion
+oficial en GitHub, se comprueba huella SHA-256 y firma; queda instalado como servicio). Los automaticos no
+los instalan.
+
 MALWARE, DIAGNOSTICO Y RECUPERACION
 Automatico: punto de restauracion, Defender, MSRT, antivirus sospechosos, DISM, SFC, chkdsk /scan e informe
 (TECNOFIX-revision.txt en el Escritorio). No reinicia. Sueltas: analisis sin conexion de Defender, prueba de

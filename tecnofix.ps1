@@ -116,12 +116,15 @@ $admin=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrato
 function Quote-Arg([string]$s) { '"' + $s.Replace('"','\"') + '"' }
 if ($RestoreFrom) { $Restore=$true }
 $script:DefaultApps=@('Google.Chrome','SumatraPDF.SumatraPDF','VideoLAN.VLC','7zip.7zip')
+# Installed only when chosen by name; 9NKSQGP7F2NH is WhatsApp in the Microsoft Store.
+$script:OptionalApps=@('9NKSQGP7F2NH','Zoom.Zoom','Mozilla.Firefox.es-AR','Adobe.Acrobat.Reader.64-bit','RustDesk.RustDesk')
 function Select-Apps([string]$List) {
     if (-not $List) { return $script:DefaultApps }
     $ids=@($List -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-    $unknown=@($ids | Where-Object { $_ -notin $script:DefaultApps })
+    $all=$script:DefaultApps+$script:OptionalApps
+    $unknown=@($ids | Where-Object { $_ -notin $all })
     if ($unknown.Count) { throw "Aplicacion no reconocida: $($unknown -join ', ')" }
-    return @($script:DefaultApps | Where-Object { $_ -in $ids })
+    return @($all | Where-Object { $_ -in $ids })
 }
 $null=Select-Apps $AppList
 $script:TweaksGiven=$PSBoundParameters.ContainsKey('Tweaks')
@@ -351,19 +354,46 @@ function Install-ChromeDirect {
     if ($p.ExitCode -ne 0) { throw "MSI de Google Chrome devolvio $($p.ExitCode)." }
     Result 'Google.Chrome' 'OK' 'Instalado con el MSI oficial de Google (firma verificada).'
 }
+# RustDesk is not in WinGet: the official GitHub release, checked against its published hash and signature.
+function Install-RustDesk {
+    $processor=if ($env:PROCESSOR_ARCHITEW6432) {$env:PROCESSOR_ARCHITEW6432} else {$env:PROCESSOR_ARCHITECTURE}
+    $arch=switch ($processor) { 'AMD64' {'x86_64'} 'ARM64' {'aarch64'} default {''} }
+    if (-not $arch) { Result 'RustDesk' 'OMITIDO' 'No hay instalador MSI para Windows de 32 bits.'; return }
+    $release=Invoke-RestMethod -Uri 'https://api.github.com/repos/rustdesk/rustdesk/releases/latest' -UseBasicParsing -TimeoutSec 60
+    $asset=$release.assets | Where-Object { $_.name -match ('^rustdesk-[0-9.]+-'+$arch+'\.msi$') } | Select-Object -First 1
+    if (-not $asset -or [string]$asset.browser_download_url -notlike 'https://github.com/rustdesk/rustdesk/releases/download/*' -or [string]$asset.digest -notmatch '^sha256:([0-9a-fA-F]{64})$') { throw 'La publicacion oficial de RustDesk no trae un instalador verificable.' }
+    $expected=$Matches[1]
+    $file=Join-Path $script:Stage 'rustdesk.msi'
+    Invoke-WebRequest -Uri $asset.browser_download_url -UseBasicParsing -OutFile $file -TimeoutSec 900
+    if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) { throw 'La descarga de RustDesk no coincide con la huella publicada.' }
+    $sig=Get-AuthenticodeSignature -LiteralPath $file
+    if ($sig.Status -ne 'Valid') { throw "La firma del instalador de RustDesk no es valida ($($sig.Status))." }
+    $p=Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\msiexec.exe') -ArgumentList ('/i '+(Quote-Arg $file)+' /qn /norestart') -Wait -PassThru
+    if ($p.ExitCode -in @(3010,1641)) { $script:NeedReboot=$true; Result 'RustDesk' 'AVISO' 'Instalado; requiere reinicio.'; return }
+    if ($p.ExitCode -ne 0) { throw "El instalador de RustDesk devolvio $($p.ExitCode)." }
+    Result 'RustDesk' 'OK' "Instalado como servicio (firmado por $($sig.SignerCertificate.Subject))."
+}
 function Install-App([string]$Id) {
+    if ($Id -eq 'RustDesk.RustDesk') { Install-RustDesk; return }
+    $package=$Id; $source='winget'; $label=$Id
+    if ($Id -eq '9NKSQGP7F2NH') {
+        $source='msstore'; $label='WhatsApp'
+        # Store apps install for the account that runs this.
+        if (-not $script:SameUser) { Result $label 'OMITIDO' 'Sesion distinta: instalar desde Microsoft Store con la cuenta del cliente.'; return }
+    }
+    if ($Id -eq 'Adobe.Acrobat.Reader.64-bit' -and -not [Environment]::Is64BitOperatingSystem) { $package='Adobe.Acrobat.Reader.32-bit' }
     for ($wait=0; $wait -le 5; $wait++) {
-        $code=Invoke-WinGet @('install','--id',$Id,'--exact','--source','winget','--silent','--accept-package-agreements','--accept-source-agreements','--disable-interactivity')
+        $code=Invoke-WinGet @('install','--id',$package,'--exact','--source',$source,'--silent','--accept-package-agreements','--accept-source-agreements','--disable-interactivity')
         # -1978334974: another installation is running; common right after first setup.
         if ($code -ne -1978334974 -or $wait -eq 5) { break }
         Write-Host 'Otra instalacion en curso; se espera 60 segundos...' -ForegroundColor Yellow
         Start-Sleep -Seconds 60
     }
-    if ($code -eq 0) { Result $Id 'OK' 'WinGet finalizo correctamente.' }
-    elseif ($code -in @(-1978335189,-1978335135)) { Result $Id 'OK' 'Ya estaba instalado y sin actualizacion aplicable.' }
-    elseif ($code -in @(3010,1641,-1978334967,-1978334965)) { $script:NeedReboot=$true; Result $Id 'AVISO' 'Instalado; requiere reinicio.' }
-    elseif ($code -eq -1978334966) { $script:NeedReboot=$true; $script:RepeatStage=$true; Result $Id 'AVISO' 'Reinicio antes de continuar la instalacion.' }
-    elseif ($code -eq -1978334963) { Result $Id 'OK' 'Ya estaba instalado.' }
+    if ($code -eq 0) { Result $label 'OK' 'WinGet finalizo correctamente.' }
+    elseif ($code -in @(-1978335189,-1978335135)) { Result $label 'OK' 'Ya estaba instalado y sin actualizacion aplicable.' }
+    elseif ($code -in @(3010,1641,-1978334967,-1978334965)) { $script:NeedReboot=$true; Result $label 'AVISO' 'Instalado; requiere reinicio.' }
+    elseif ($code -eq -1978334966) { $script:NeedReboot=$true; $script:RepeatStage=$true; Result $label 'AVISO' 'Reinicio antes de continuar la instalacion.' }
+    elseif ($code -eq -1978334963) { Result $label 'OK' 'Ya estaba instalado.' }
     elseif ($Id -eq 'Google.Chrome') { Write-Host "WinGet devolvio $code; se usa el instalador oficial de Google..." -ForegroundColor Yellow; Install-ChromeDirect }
     elseif ($code -eq -1978335215) { throw 'El instalador no coincide con el catalogo de WinGet (publicacion reciente). Se reintenta luego o instalar a mano.' }
     else { throw "WinGet devolvio $code. Ver Detalle.log en la carpeta del informe." }
@@ -724,7 +754,9 @@ function Install-Defaults {
     $script=Join-Path $PSScriptRoot 'tecnofix-predeterminados.ps1'
     if (-not (Test-Path -LiteralPath $script)) { Result 'Predeterminados' 'AVISO' 'Falta tecnofix-predeterminados.ps1.'; return }
     if (-not $script:SameUser) { Result 'Predeterminados' 'OMITIDO' 'Sesion distinta.'; return }
-    $report=& $script -PassThru -Apps ((Select-Apps $AppList) -join ',')
+    $core=@(Select-Apps $AppList | Where-Object { $_ -in $script:DefaultApps })
+    if (-not $core.Count) { Result 'Predeterminados' 'OMITIDO' 'Los programas elegidos no cambian predeterminados.'; return }
+    $report=& $script -PassThru -Apps ($core -join ',')
     if (-not @($report.Items).Count) { Result 'Predeterminados' 'AVISO' 'No se encontro ningun programa instalado para asignar (menu Programas > Programas predeterminados).'; return }
     foreach ($group in ($report.Items | Group-Object App)) {
         $pending=@($group.Group | Where-Object { -not $_.Ok } | ForEach-Object Type)

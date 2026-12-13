@@ -23,6 +23,8 @@ Flechas y Enter; en las listas, barra espaciadora para marcar o desmarcar. Cada 
 5. Reparacion y licencias
 6. Cierre y pendientes
 
+Programas opcionales en "Instalar programas": WhatsApp, Zoom, Firefox, Adobe Acrobat Reader y RustDesk.
+
 ## Advertencias
 
 - Modifica el sistema, instala y desinstala programas. Revisar `LEEME.txt` antes de usarlo.

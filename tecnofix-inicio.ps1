@@ -24,8 +24,9 @@ function Get-ShortcutPath([string]$Name) {
 function Get-Pins {
     $apps=@(Get-StartApps)
     $wanted=@(
-        @{Name='^Google Chrome$'},@{Name='^Word( 2024)?$'},@{Name='^Excel( 2024)?$'},@{Name='^PowerPoint( 2024)?$'},
-        @{Name='^LibreOffice Writer$'},@{Name='^LibreOffice Calc$'},@{Name='^SumatraPDF$'},@{Name='^VLC media player$'},@{Name='^7-Zip File Manager$'},
+        @{Name='^Google Chrome$'},@{Name='^Firefox$|^Mozilla Firefox$'},@{Name='^Word( 2024)?$'},@{Name='^Excel( 2024)?$'},@{Name='^PowerPoint( 2024)?$'},
+        @{Name='^LibreOffice Writer$'},@{Name='^LibreOffice Calc$'},@{Name='^SumatraPDF$'},@{Name='^Adobe Acrobat'},@{Name='^VLC media player$'},@{Name='^7-Zip File Manager$'},
+        @{Name='^WhatsApp$'},@{Name='^Zoom( Workplace)?$'},@{Name='^RustDesk$'},
         @{Id='^Microsoft\.Windows\.Explorer$';System=$true},@{Id='^windows\.immersivecontrolpanel_';System=$true},
         @{Id='^Microsoft\.WindowsCalculator_';System=$true},@{Id='^Microsoft\.Windows\.Photos_';System=$true})
     foreach ($w in $wanted) {

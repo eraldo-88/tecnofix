@@ -6,6 +6,12 @@ function Get-TecnofixApps {
         [pscustomobject]@{Id='SumatraPDF.SumatraPDF';Name='SumatraPDF';Match='^SumatraPDF'}
         [pscustomobject]@{Id='VideoLAN.VLC';Name='VLC';Match='^VLC media player'}
         [pscustomobject]@{Id='7zip.7zip';Name='7-Zip';Match='^7-Zip'}
+        # Optional: offered in the list, never counted as pending.
+        [pscustomobject]@{Id='9NKSQGP7F2NH';Name='WhatsApp';Match='^WhatsApp';Appx='*WhatsApp*';Optional=$true;About='Desde Microsoft Store.'}
+        [pscustomobject]@{Id='Zoom.Zoom';Name='Zoom';Match='^Zoom( Workplace)?( \(.*\))?$';Optional=$true;About='Reuniones y clases.'}
+        [pscustomobject]@{Id='Mozilla.Firefox.es-AR';Name='Firefox';Match='^Mozilla Firefox';Optional=$true;About='Segundo navegador, en espanol.'}
+        [pscustomobject]@{Id='Adobe.Acrobat.Reader.64-bit';Name='Adobe Acrobat Reader';Match='^Adobe (Acrobat|Reader)';Optional=$true;About='Formularios y firmas en PDF.'}
+        [pscustomobject]@{Id='RustDesk.RustDesk';Name='RustDesk';Match='^RustDesk';Optional=$true;About='Soporte remoto. Queda instalado como servicio.'}
     )
 }
 function Get-InstalledNames {
@@ -102,7 +108,7 @@ function Get-OldTempMiB {
 }
 function Get-TecnofixPlan {
     $names=Get-InstalledNames
-    foreach ($app in Get-TecnofixApps) {
+    foreach ($app in Get-TecnofixApps | Where-Object { -not $_.Optional }) {
         $found=[bool](@($names | Where-Object { $_ -match $app.Match }).Count)
         [pscustomobject]@{Key='App';Id=$app.Id;Paso=$app.Name;Listo=$found;Detalle=$(if ($found) {'Instalado'} else {'Falta'})}
     }
