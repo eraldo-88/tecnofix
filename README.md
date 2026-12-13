@@ -17,7 +17,7 @@ Descarga la version actual en `C:\TECNOFIX` y abre el menu.
 Flechas y Enter; en las listas, barra espaciadora para marcar o desmarcar. Cada categoria tiene una opcion automatica (varias acciones en cadena) y acciones sueltas.
 
 1. Equipo nuevo (post-instalacion)
-2. Mantenimiento de un equipo en uso
+2. Mantenimiento de un equipo en uso (incluye malware, diagnostico y recuperacion)
 3. Optimizacion
 4. Programas
 5. Reparacion y licencias

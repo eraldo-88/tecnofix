@@ -24,8 +24,8 @@ En las listas con [X], la barra espaciadora marca o desmarca y Enter acepta.
 Cada categoria empieza con su opcion AUTOMATICO (varias acciones en cadena) y sigue con acciones sueltas.
 1. Equipo nuevo (post-instalacion): automatico (preparar todo), instalar programas, instalar Office,
    actualizar Windows y controladores, completar lo que falta, simular.
-2. Mantenimiento de un equipo en uso: automatico (lista para quitar, optimizar, limpiar), quitar programas,
-   actualizar, borrar temporales, completar lo que falta. La optimizacion de esta categoria no desinstala
+2. Mantenimiento de un equipo en uso: automatico (lista para quitar, optimizar, limpiar), malware, diagnostico
+   y recuperacion (ver abajo), quitar programas, actualizar, borrar temporales, completar lo que falta. La optimizacion de esta categoria no desinstala
    apps: eso se decide en la lista.
 3. Optimizacion: elegir varias de la lista, o nivel conservador, intermedio o total.
 4. Programas: automatico (quitar, instalar, predeterminados), quitar, instalar, Office, predeterminados,
@@ -33,6 +33,14 @@ Cada categoria empieza con su opcion AUTOMATICO (varias acciones en cadena) y si
 5. Reparacion y licencias: revision del equipo, estado, Windows Update, licencias, restaurar ajustes.
 6. Cierre y pendientes: estado final y borrar rastros, reanudar, cancelar, borrar rastros.
 Antes de ejecutar muestra lo que va a hacer o pide confirmacion. Regresa al menu.
+
+MALWARE, DIAGNOSTICO Y RECUPERACION
+Automatico: punto de restauracion, Defender, MSRT, antivirus sospechosos, DISM, SFC, chkdsk /scan e informe
+(TECNOFIX-revision.txt en el Escritorio). No reinicia. Sueltas: analisis sin conexion de Defender, prueba de
+memoria, restablecer red y reiniciar en recuperacion.
+Herramientas de terceros (desmarcadas): ESET Online Scanner, Kaspersky Virus Removal Tool, AdwCleaner,
+Malwarebytes, Dr.Web CureIt! y Panda. Sus licencias gratuitas son para uso personal; usarlas en un servicio
+cobrado puede incumplirlas. Cada licencia se acepta en la ventana del programa.
 Los comandos directos con parametros y Bash siguen funcionando como antes (sin menu).
 Despues de reiniciar, iniciar sesion con la misma cuenta; se reanuda automaticamente.
 

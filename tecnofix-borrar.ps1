@@ -44,7 +44,7 @@ foreach ($folder in @($data,(Join-Path $env:ProgramData 'TECNOFIX-WU'))) {
     } catch { $failed+="$folder ($($_.Exception.Message))" }
 }
 # Program copies: only known files, only on the system disk; never the pendrive or the source folder.
-$files=@('tecnofix.ps1','tecnofix-menu.ps1','tecnofix-estado.ps1','tecnofix-licencias.ps1','tecnofix-wu.ps1','tecnofix-predeterminados.ps1','tecnofix-bloatware.ps1','tecnofix-borrar.ps1','tecnofix-lista.ps1','tecnofix-inicio.ps1','tecnofix-onedrive.ps1','tecnofix.sh','LEEME.txt','Verificar-sintaxis.cmd','tecnofix.cmd')
+$files=@('tecnofix.ps1','tecnofix-menu.ps1','tecnofix-estado.ps1','tecnofix-licencias.ps1','tecnofix-wu.ps1','tecnofix-predeterminados.ps1','tecnofix-bloatware.ps1','tecnofix-borrar.ps1','tecnofix-lista.ps1','tecnofix-inicio.ps1','tecnofix-onedrive.ps1','tecnofix-mantenimiento.ps1','tecnofix.sh','LEEME.txt','Verificar-sintaxis.cmd','tecnofix.cmd')
 $folders=@($PSScriptRoot,(Join-Path $env:SystemDrive 'TECNOFIX')) | Sort-Object -Unique
 $later=@()
 foreach ($folder in $folders) {
@@ -66,6 +66,10 @@ foreach ($desktop in @([Environment]::GetFolderPath('DesktopDirectory'))+@(Get-C
     if (-not $desktop) { continue }
     $summary=Join-Path $desktop 'TECNOFIX-resumen.txt'
     if ((Test-Path -LiteralPath $summary) -and [string](Get-Content -LiteralPath $summary -TotalCount 1 -ErrorAction SilentlyContinue) -like 'TECNOFIX *') { try { Remove-Item -LiteralPath $summary -Force } catch { $failed+=$summary } }
+    $review=Join-Path $desktop 'TECNOFIX-revision.txt'
+    if ((Test-Path -LiteralPath $review) -and [string](Get-Content -LiteralPath $review -TotalCount 1 -ErrorAction SilentlyContinue) -like 'TECNOFIX *') { try { Remove-Item -LiteralPath $review -Force } catch { $failed+=$review } }
+    $battery=Join-Path $desktop 'TECNOFIX-bateria.html'
+    if (Test-Path -LiteralPath $battery) { try { Remove-Item -LiteralPath $battery -Force } catch { $failed+=$battery } }
 }
 foreach ($folder in $folders) {
     if (-not (Test-Path -LiteralPath $folder) -or (Test-Path -LiteralPath (Join-Path $folder 'NO-BORRAR.txt'))) { continue }

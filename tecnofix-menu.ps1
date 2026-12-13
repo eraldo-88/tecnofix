@@ -303,7 +303,7 @@ function Invoke-NewPcChoice([string]$Id) {
     }
 }
 function Invoke-MaintenanceChoice([string]$Id) {
-    switch ($Id) { 'auto' { Run-Maintenance } 'onedrive' { Run-OneDrive } 'remove' { Run-Remove } 'updates' { Run-Updates } 'temp' { Run-Temp } 'pending' { Run-Pending } }
+    switch ($Id) { 'auto' { Run-Maintenance } 'security' { Invoke-Tool 'tecnofix-mantenimiento.ps1' } 'onedrive' { Run-OneDrive } 'remove' { Run-Remove } 'updates' { Run-Updates } 'temp' { Run-Temp } 'pending' { Run-Pending } }
 }
 function Invoke-OptimizationChoice([string]$Id) {
     if ($Id -eq 'auto') { Run-TweakList } else { Run-TweakLevel ([int]$Id) }
@@ -374,6 +374,7 @@ $categories=[ordered]@{
         Item 'preview' 'Simular la preparacion completa' 'No cambia nada: muestra que haria y que programas quitaria.')}
     'maintenance'=@{Title='Mantenimiento de un equipo en uso';Help='Quitar lo que sobra, optimizar y limpiar, eligiendo que conservar.';Handler='Invoke-MaintenanceChoice';Items=@(
         Item 'auto' 'AUTOMATICO: mantenimiento completo' 'Quitar lo que sobra (con lista), optimizar, limpiar y lo demas que se marque.'
+        Item 'security' 'Malware, diagnostico y recuperacion' 'Revisar, limpiar y reparar en automatico, antivirus sospechosos, analisis sin conexion, memoria, red y recuperacion.'
         Item 'remove' 'Quitar programas' 'Lista marcada: se desmarca lo que se conserva.'
         Item 'updates' 'Actualizar Windows y controladores' 'Solo actualizaciones.'
         Item 'temp' 'Borrar temporales viejos' 'Temporales del usuario con mas de 48 horas.'
