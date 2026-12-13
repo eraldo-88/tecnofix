@@ -44,7 +44,7 @@ foreach ($folder in @($data,(Join-Path $env:ProgramData 'TECNOFIX-WU'))) {
     } catch { $failed+="$folder ($($_.Exception.Message))" }
 }
 # Program copies: only known files, only on the system disk; never the pendrive or the source folder.
-$files=@('tecnofix.ps1','tecnofix-menu.ps1','tecnofix-estado.ps1','tecnofix-licencias.ps1','tecnofix-wu.ps1','tecnofix-predeterminados.ps1','tecnofix-bloatware.ps1','tecnofix-borrar.ps1','tecnofix-lista.ps1','tecnofix-inicio.ps1','tecnofix.sh','LEEME.txt','Verificar-sintaxis.cmd','tecnofix.cmd')
+$files=@('tecnofix.ps1','tecnofix-menu.ps1','tecnofix-estado.ps1','tecnofix-licencias.ps1','tecnofix-wu.ps1','tecnofix-predeterminados.ps1','tecnofix-bloatware.ps1','tecnofix-borrar.ps1','tecnofix-lista.ps1','tecnofix-inicio.ps1','tecnofix-onedrive.ps1','tecnofix.sh','LEEME.txt','Verificar-sintaxis.cmd','tecnofix.cmd')
 $folders=@($PSScriptRoot,(Join-Path $env:SystemDrive 'TECNOFIX')) | Sort-Object -Unique
 $later=@()
 foreach ($folder in $folders) {
@@ -52,6 +52,7 @@ foreach ($folder in $folders) {
     $drive=[IO.Path]::GetPathRoot($folder)
     if ($drive.TrimEnd('\') -ne $env:SystemDrive -or (New-Object IO.DriveInfo $drive).DriveType -ne 'Fixed') { Say "Se conserva (no esta en el disco del sistema): $folder"; continue }
     if (Test-Path -LiteralPath (Join-Path $folder 'NO-BORRAR.txt')) { Say "Se conserva (carpeta protegida): $folder"; continue }
+    if (Test-Path -LiteralPath (Join-Path $folder '.git')) { Say "Se conserva (es la carpeta de trabajo del programa): $folder"; continue }
     foreach ($name in $files) {
         $path=Join-Path $folder $name
         # The launcher is still in use by this window; it is removed a few seconds after closing.
@@ -64,7 +65,7 @@ foreach ($folder in $folders) {
 foreach ($desktop in @([Environment]::GetFolderPath('DesktopDirectory'))+@(Get-ChildItem (Join-Path $env:SystemDrive 'Users') -Directory -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'Desktop'; Join-Path $_.FullName 'OneDrive\Desktop'; Join-Path $_.FullName 'OneDrive\Escritorio' })) {
     if (-not $desktop) { continue }
     $summary=Join-Path $desktop 'TECNOFIX-resumen.txt'
-    if (Test-Path -LiteralPath $summary) { try { Remove-Item -LiteralPath $summary -Force } catch { $failed+=$summary } }
+    if ((Test-Path -LiteralPath $summary) -and [string](Get-Content -LiteralPath $summary -TotalCount 1 -ErrorAction SilentlyContinue) -like 'TECNOFIX *') { try { Remove-Item -LiteralPath $summary -Force } catch { $failed+=$summary } }
 }
 foreach ($folder in $folders) {
     if (-not (Test-Path -LiteralPath $folder) -or (Test-Path -LiteralPath (Join-Path $folder 'NO-BORRAR.txt'))) { continue }

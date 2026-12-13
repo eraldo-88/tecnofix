@@ -44,6 +44,7 @@ param(
     [switch]$PauseAtEnd
 )
 # Catalogo de optimizaciones. Rank: 1 conservadora, 2 intermedia, 3 total.
+$script:Helpers=@('tecnofix-predeterminados.ps1','tecnofix-bloatware.ps1','tecnofix-inicio.ps1','tecnofix-onedrive.ps1')
 function New-Tweak($Id,$Rank,$Name,$Explain,$Os='',$Reg=@(),$Appx=@()) { [pscustomobject]@{Id=$Id;Rank=$Rank;Name=$Name;Explain=$Explain;Os=$Os;Reg=@($Reg);Appx=@($Appx)} }
 function New-Value($Path,$Name,$Value,$Kind='DWord',$Os='') { [pscustomobject]@{Path=$Path;Name=$Name;Value=$Value;Kind=$Kind;Os=$Os} }
 $cv='HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion'
@@ -188,7 +189,7 @@ function Set-Reg([string]$Path,[string]$Name,$Value,[string]$Kind='DWord') {
         $exists=$true; $old=$key.GetValue($Name,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames); $oldKind=$key.GetValueKind($Name).ToString()
         if ($oldKind -eq $Kind -and [string]$old -ceq [string]$Value) { return }
     }
-    Add-Journal ([pscustomobject]@{Type='Registry';Path=$Path;Name=$Name;Exists=$exists;Value=$old;Kind=$oldKind})
+    Add-Journal ([pscustomobject]@{Type='Registry';Path=$Path;Name=$Name;Exists=$exists;Value=$old;Kind=$oldKind;Applied=$Value})
     if (-not $key) { New-Item -Path $Path -Force | Out-Null }
     New-ItemProperty -LiteralPath $Path -Name $Name -Value $Value -PropertyType $Kind -Force | Out-Null
 }
@@ -218,6 +219,17 @@ function Restore-Changes([string]$Path) {
         Step "Restaurar $($e.Name)" {
             if ($e.Type -eq 'Registry') {
                 if ($e.Path -notmatch '^HK(LM|CU):\\') { throw 'Ruta inesperada.' }
+                # Changed by the user after TECNOFIX: the newer choice stays.
+                if ($e.PSObject.Properties['Applied']) {
+                    $now=Get-Item -LiteralPath $e.Path -ErrorAction SilentlyContinue
+                    if ($now -and $now.GetValueNames() -contains $e.Name) {
+                        $current=[string]$now.GetValue($e.Name,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+                        if ($current -cne [string]$e.Applied -and -not ($e.Exists -and $current -ceq [string]$e.Value)) {
+                            Result "Restaurar $($e.Name)" 'AVISO' 'Se cambio despues de TECNOFIX; se conserva el valor actual.'
+                            return
+                        }
+                    }
+                }
                 if ($e.Exists) {
                     if (-not (Test-Path -LiteralPath $e.Path)) { New-Item -Path $e.Path -Force | Out-Null }
                     New-ItemProperty -LiteralPath $e.Path -Name $e.Name -Value $e.Value -PropertyType $e.Kind -Force | Out-Null
@@ -274,6 +286,7 @@ function Write-Summary {
         if ($script:KeepActive) { $state='PENDIENTE'; $next='Si pide reiniciar, usar Reiniciar (no Apagar) e iniciar sesion con la misma cuenta. En el menu: Cierre y pendientes (reanudar o cancelar).' }
         elseif ($script:ExitCode -eq 1) { $state='TERMINADO CON ERRORES'; $next='Revisar los errores de abajo y volver a ejecutar lo que falte.' }
         else { $state='TERMINADO'; $next='Revisar avisos, licencias y drivers.' }
+        if ($script:KeepActive -and $script:ResumeUntil) { $next+=" Se reanuda sola hasta el $($script:ResumeUntil.ToString('dd/MM')); despues, a mano." }
         $lines=@("TECNOFIX 1.8 - $(Get-Date -Format 'dd/MM/yyyy HH:mm')","Estado: $state (codigo $script:ExitCode)","Proximo paso: $next","Informes: $script:RunDir",'')
         $lines+=@($script:Results | Where-Object { $_.Estado -in @('ERROR','AVISO') } | ForEach-Object { '[{0}] {1}: {2}' -f $_.Estado,$_.Paso,$_.Detalle } | Select-Object -Unique)
         Set-Content -LiteralPath (Join-Path $script:RunDir 'Resumen.txt') -Value $lines -Encoding UTF8
@@ -478,25 +491,49 @@ function Install-Office([int]$RamGiB) {
     }
     Result 'Office LTSC 2024' 'OK' "Producto $prod, version $($current.VersionToReport), arquitectura $bits. Activacion con licencia valida pendiente."
 }
-# Returns why OneDrive must stay, or '' to remove it. A linked account alone does not block:
-# local files stay on disk. Cloud-only files would stop opening, so those do.
-function Get-OneDriveBlocker {
+# Returns why OneDrive must stay, or '' to remove it. Nothing is changed by this check.
+function Get-OneDriveBlocker($Roots) {
     if (-not $script:SameUser) { return 'la sesion se elevo con otra cuenta' }
     $profiles=@(Get-CimInstance Win32_UserProfile | Where-Object {-not $_.Special -and $_.SID -ne $sid -and $_.LocalPath -and $_.LocalPath -notmatch '\\defaultuser\d*$' -and (Test-Path -LiteralPath $_.LocalPath)})
     if ($profiles.Count) { return "hay otro perfil de usuario ($($profiles[0].LocalPath))" }
-    $roots=@(Get-ChildItem -LiteralPath $env:USERPROFILE -Directory -Filter 'OneDrive*' -ErrorAction SilentlyContinue | ForEach-Object FullName)
-    foreach ($a in @(Get-ChildItem -LiteralPath 'HKCU:\Software\Microsoft\OneDrive\Accounts' -ErrorAction SilentlyContinue)) {
-        $folder=(Get-ItemProperty -LiteralPath $a.PSPath -ErrorAction SilentlyContinue).UserFolder
-        if ($folder -and (Test-Path -LiteralPath $folder)) { $roots+=$folder }
-    }
-    foreach ($root in @($roots | Select-Object -Unique)) {
-        $denied=@()
-        # 0x1000 offline, 0x400000 recall on data access.
-        $cloud=Get-ChildItem -LiteralPath $root -Recurse -Force -File -ErrorAction SilentlyContinue -ErrorVariable denied | Where-Object { [int]$_.Attributes -band 0x401000 } | Select-Object -First 1
-        if ($cloud) { return "hay archivos solo en la nube en $root; descargarlos antes" }
-        if ($denied.Count) { return "no se pudo revisar completa la carpeta $root" }
-    }
+    if (Test-WorkAccount) { return 'hay una cuenta de trabajo o escuela vinculada' }
+    $unknown=@(Get-RedirectedFolders $Roots | Where-Object { -not $_.Local })
+    if ($unknown.Count) { return "hay una carpeta de Windows que no se reconoce en OneDrive ($($unknown[0].Source))" }
     return ''
+}
+function Remove-OneDrive {
+    . (Join-Path $PSScriptRoot 'tecnofix-onedrive.ps1')
+    $roots=@(Get-OneDriveRoots)
+    $blocker=Get-OneDriveBlocker $roots
+    if ($blocker) { Result 'OneDrive' 'AVISO' "Conservado porque $blocker."; return }
+    $cloud=@(Get-CloudFiles $roots)
+    if ($cloud.Count) {
+        $size=($cloud | Measure-Object Length -Sum).Sum
+        $free=(New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($env:USERPROFILE))).AvailableFreeSpace
+        if ($free -lt $size+2GB) { Result 'OneDrive' 'AVISO' ("Conservado: faltan {0:N1} GB por descargar y no hay espacio suficiente." -f ($size/1GB)); return }
+        if (-not (Get-Process -Name OneDrive -ErrorAction SilentlyContinue)) { Result 'OneDrive' 'AVISO' "Conservado: hay $($cloud.Count) archivos solo en la nube. Abrir OneDrive con su cuenta y volver a ejecutar."; return }
+        Show-Status "Descargando $($cloud.Count) archivos de OneDrive"
+        $left=Wait-CloudDownload $roots
+        if ($left) { Result 'OneDrive' 'AVISO' "Conservado sin cambios: quedaron $left archivos sin descargar. Revisar Internet y volver a ejecutar."; return }
+        Result 'OneDrive descarga' 'OK' "$($cloud.Count) archivos descargados."
+    }
+    $linked=[bool]@(Get-ChildItem -LiteralPath 'HKCU:\Software\Microsoft\OneDrive\Accounts' -ErrorAction SilentlyContinue).Count
+    Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive' 'DisableFileSyncNGSC' 1
+    $run='HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
+    Remove-RunValue $run 'OneDrive'; Remove-RunValue $run 'OneDriveSetup'
+    $od=Get-Process -Name OneDrive -ErrorAction SilentlyContinue
+    if ($od) { Stop-Process -Id $od.Id -ErrorAction Stop; Start-Sleep -Seconds 3 }
+    # Files are moved only with OneDrive gone: a move it could see would delete them in the cloud.
+    if (-not (Uninstall-OneDrive)) { Result 'OneDrive' 'AVISO' 'No se movio ningun archivo porque OneDrive no se pudo desinstalar.'; return }
+    if ((Test-Path -LiteralPath $env:LOCALAPPDATA) -and (Get-Process -Name OneDrive -ErrorAction SilentlyContinue)) { Get-Process -Name OneDrive -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Seconds 3 }
+    $files=Restore-LocalFiles $roots
+    $note=if ($linked) {' Los cambios recientes pueden no haber llegado a la nube; la copia del equipo es la completa.'} else {''}
+    if ($files.Problems.Count) { Result 'OneDrive archivos' 'AVISO' ((($files.Done+$files.Problems) -join '; ')+'.'+$note) }
+    else { Result 'OneDrive archivos' $(if ($linked -and $files.Done.Count) {'AVISO'} else {'OK'}) ($(if ($files.Done.Count) {($files.Done -join '; ')+'.'} else {'No habia archivos que traer.'})+$note) }
+    # The account stays configured after uninstalling; without it nothing resumes if OneDrive is installed again.
+    foreach ($account in @(Get-ChildItem -LiteralPath 'HKCU:\Software\Microsoft\OneDrive\Accounts' -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $account.PSPath -Recurse -Force -ErrorAction SilentlyContinue }
+    Remove-OneDriveIntegration
+    Result 'OneDrive' 'OK' 'Desactivado y desvinculado de este equipo.'
 }
 function Get-OneDriveUninstallers {
     $found=@(foreach ($key in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe','HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe')) {
@@ -533,30 +570,6 @@ function Invoke-RegTool([string[]]$Arguments) {
 # Removes every hook OneDrive leaves in Windows. Files are moved back, never deleted or overwritten.
 function Remove-OneDriveIntegration {
     $done=@(); $problems=@()
-    try {
-        $shell='HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders'
-        $local=@{'Desktop'='Desktop';'{754AC886-DF64-4CBA-86B5-F7FBF4FBCEF5}'='Desktop';'Personal'='Documents';'{F42EE2D3-909F-4907-8871-4C22FC0BF756}'='Documents';'My Pictures'='Pictures';'{0DDD015D-B06C-45D5-8C4C-F59713854639}'='Pictures';'My Music'='Music';'My Video'='Videos'}
-        $key=Get-Item -LiteralPath $shell -ErrorAction SilentlyContinue
-        $names=@(if ($key) { $key.GetValueNames() })
-        foreach ($name in $names) {
-            $source=[Environment]::ExpandEnvironmentVariables([string]$key.GetValue($name,'',[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames))
-            if ($source -notmatch '\\OneDrive[^\\]*(\\|$)') { continue }
-            if (-not $local.ContainsKey($name)) { $problems+="carpeta '$name' sigue en $source"; continue }
-            $target=Join-Path $env:USERPROFILE $local[$name]
-            if (-not (Test-Path -LiteralPath $target)) { New-Item -ItemType Directory -Path $target -Force | Out-Null }
-            $items=@(Get-ChildItem -LiteralPath $source -Force -ErrorAction Stop | Where-Object Name -ne 'desktop.ini')
-            $clash=@($items | Where-Object { Test-Path -LiteralPath (Join-Path $target $_.Name) })
-            if ($clash.Count) { $problems+="la carpeta $($local[$name]) sigue en OneDrive: nombres repetidos ($(($clash | ForEach-Object Name) -join ', ')); unir a mano"; continue }
-            $moved=$true
-            foreach ($item in $items) {
-                try { Move-Item -LiteralPath $item.FullName -Destination (Join-Path $target $item.Name) } catch { $problems+="no se pudo mover $($item.FullName)"; $moved=$false }
-            }
-            if (-not $moved) { continue }
-            # Not journaled: restoring the old path would point away from the moved files.
-            New-ItemProperty -LiteralPath $shell -Name $name -Value "%USERPROFILE%\$($local[$name])" -PropertyType ExpandString -Force | Out-Null
-            $done+="carpeta $($local[$name]) vuelta al equipo"
-        }
-    } catch { $problems+="carpetas: $($_.Exception.Message)" }
     try {
         foreach ($path in @('HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run','HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run')) {
             Remove-RunValue $path 'OneDrive'; Remove-RunValue $path 'OneDriveSetup'
@@ -610,20 +623,6 @@ function Optimize-System {
             Result 'Captura de juegos' 'OK' 'Xbox accesorios y Bluetooth se conservan; Xbox Live y grabacion no disponibles.'
         }
     } else { Result 'Xbox' 'OMITIDO' 'Se conservan servicios y captura.' }
-    Step 'OneDrive' {
-        if ($KeepOneDrive) { Result 'OneDrive' 'OMITIDO' 'Se conserva por eleccion.'; return }
-        $blocker=Get-OneDriveBlocker
-        if ($blocker) { Result 'OneDrive' 'AVISO' "Conservado porque $blocker."; return }
-        Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive' 'DisableFileSyncNGSC' 1
-        $run='HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
-        Remove-RunValue $run 'OneDrive'; Remove-RunValue $run 'OneDriveSetup'
-        # No delete or forced uninstall. Policy effect may vary on Home.
-        $od=Get-Process -Name OneDrive -ErrorAction SilentlyContinue
-        if ($od) { Stop-Process -Id $od.Id -ErrorAction Stop }
-        Result 'OneDrive' 'OK' 'Politica aplicada e inicio del usuario retirado. Sin borrar archivos. Confirmar efecto tras reiniciar.'
-        # The hooks are removed only once the uninstall is confirmed.
-        if (Uninstall-OneDrive) { Remove-OneDriveIntegration }
-    }
     if ($script:SameUser -and -not $KeepAnimations) {
         Step 'Interfaz' {
             Set-Reg 'HKCU:\Control Panel\Desktop\WindowMetrics' 'MinAnimate' '0' 'String'
@@ -756,6 +755,7 @@ function Get-ProblemDevices {
     @(Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode <> 0' -ErrorAction SilentlyContinue | Where-Object { $_.ConfigManagerErrorCode -notin @(22,45) })
 }
 function Install-SystemUpdates {
+    if (-not $script:State.PSObject.Properties['DriverFailed']) { $script:State | Add-Member -NotePropertyName DriverFailed -NotePropertyValue @() }
     if (-not $script:State.PSObject.Properties['DriverTried']) { $script:State | Add-Member -NotePropertyName DriverTried -NotePropertyValue @() }
     # Fresh, unmanaged PCs only. Respect update policies rather than resetting them.
     $wu='HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
@@ -842,6 +842,8 @@ function Install-SystemUpdates {
         # Network drivers go last: installing one can drop the connection mid-download.
         foreach ($u in @($driverList | Where-Object { $_.DriverClass -ne 'Networking' }) + @($driverList | Where-Object { $_.DriverClass -eq 'Networking' })) { [void]$queue.Add($u) }
         if ($queue.Count -eq 0) {
+            $failedDrivers=@($script:State.DriverFailed | Where-Object { $_ } | Select-Object -Unique)
+            if ($failedDrivers.Count) { Result 'WU controladores' 'AVISO' "No se instalaron (revisar a mano): $($failedDrivers -join '; ')" }
             if ($round -eq 1) { Result 'Windows Update' 'OK' 'No se encontraron actualizaciones elegibles para esta etapa.' }
             else { Result 'Windows Update' 'OK' 'No se encontraron nuevas actualizaciones elegibles sin intentar.' }
             return
@@ -880,6 +882,7 @@ function Install-SystemUpdates {
                 if ([int]$ir.ResultCode -eq 2) { Result 'WU instalacion' 'OK' $u.Title }
                 elseif ($u.Type -eq 2) {
                     Result 'WU controlador' 'AVISO' ('No se instalo {0}: resultado {1}, HRESULT 0x{2:X8}' -f $u.Title,$ir.ResultCode,([int]$ir.HResult))
+                    $script:State.DriverFailed=@($script:State.DriverFailed)+@($u.Title); Save-State
                 }
                 else {
                     $hadFailure=$true
@@ -994,7 +997,8 @@ function Register-ResumeTask {
     $tr=New-ScheduledTaskTrigger -AtLogOn -User $identity.Name
     $tr.Delay='PT45S'
     # Safety net: whatever happens, the task stops firing after seven days.
-    $tr.EndBoundary=(Get-Date).AddDays(7).ToString('s')
+    $script:ResumeUntil=(Get-Date).AddDays(7)
+    $tr.EndBoundary=$script:ResumeUntil.ToString('s')
     $pr=New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Highest
     $st=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
     Register-ScheduledTask -TaskName $script:TaskName -TaskPath '\' -Action $act -Trigger $tr -Principal $pr -Settings $st -Description 'TECNOFIX: reanudar intervencion pendiente en la misma cuenta. Se elimina al terminar o cancelar.' -Force | Out-Null
@@ -1121,7 +1125,8 @@ try {
         $runner=Join-Path $script:RunDir 'Motor-reanudacion.ps1'
         if (-not $ScheduledResume -and $PSCommandPath -ne $runner) {
             Copy-Item -LiteralPath $PSCommandPath -Destination $runner -Force
-            foreach ($name in 'tecnofix-predeterminados.ps1','tecnofix-bloatware.ps1','tecnofix-inicio.ps1') {
+            Write-Host 'La reanudacion usa a partir de ahora esta version de TECNOFIX.'
+            foreach ($name in $script:Helpers) {
                 $helper=Join-Path $PSScriptRoot $name
                 if (Test-Path -LiteralPath $helper) { Copy-Item -LiteralPath $helper -Destination $script:RunDir -Force }
             }
@@ -1169,7 +1174,7 @@ try {
                 $options['OdtPath']=$OdtPath
             }
             Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $script:RunDir 'Motor-reanudacion.ps1')
-            foreach ($name in 'tecnofix-predeterminados.ps1','tecnofix-bloatware.ps1','tecnofix-inicio.ps1') {
+            foreach ($name in $script:Helpers) {
                 $helper=Join-Path $PSScriptRoot $name
                 if (Test-Path -LiteralPath $helper) { Copy-Item -LiteralPath $helper -Destination $script:RunDir }
             }
@@ -1235,6 +1240,7 @@ try {
             if ($Office -ne 'None') { 'Office' }
             if (-not $SkipApps -and -not $script:NoDefaults -and -not $SkipDefaults) { 'Predeterminados' }
             if (-not $SkipUpdates) { 'Windows Update' }
+            if (-not $SkipOptimization -and -not $KeepOneDrive) { 'OneDrive' }
             if (-not $SkipOptimization) { 'Optimizacion' }
             if (-not $SkipCleanup) { 'Limpieza' }
             if ($StartLayout) { 'Menu Inicio' }
@@ -1292,6 +1298,7 @@ try {
             Run-Stage 'Predeterminados' { Install-Defaults }
         }
         if (-not $SkipUpdates) { Run-Stage 'Windows Update' -Network -Action { Install-SystemUpdates } }
+        if (-not $SkipOptimization -and -not $KeepOneDrive) { Run-Stage 'OneDrive' { Remove-OneDrive } }
         if (-not $SkipOptimization) { Run-Stage 'Optimizacion' { Optimize-System; Invoke-Tweaks $build } }
         if (-not $SkipCleanup) { Run-Stage 'Limpieza' {
             Step 'Temporales' {

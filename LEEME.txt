@@ -201,3 +201,9 @@ NOVEDADES
   marcar y el informe las nombra.
 - Menu Inicio (tecnofix-inicio.ps1): ancla los programas instalados. Windows 10: mosaicos. Windows 11:
   requiere 24H2 actualizado; en Home Microsoft no lo garantiza.
+- 1.8 (OneDrive): Mantenimiento > Desactivar OneDrive descarga lo que este solo en la nube, desinstala, mueve las
+  carpetas al equipo (nombres repetidos quedan marcados "(OneDrive)"), lo demas va a Documentos\Desde OneDrive y
+  desvincula. Si algo no se puede mover, esa carpeta queda como estaba. No lo hace con cuentas de trabajo ni si
+  hay otro usuario. El Almacen personal queda solo en la nube. Restore no reinstala ni devuelve archivos.
+- 1.8 (ajustes): en la lista de quitar arranca sin marcar lo que puede estar pago o tener datos. Restore respeta
+  lo que se haya cambiado despues. Borrar rastros no borra la carpeta de trabajo (.git).

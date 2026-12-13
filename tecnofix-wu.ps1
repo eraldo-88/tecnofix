@@ -105,6 +105,10 @@ function Restore-WaaS {
     for ($i=0; $i -lt $backups.Count; $i++) { Say "  $($i+1). $($backups[$i].Name)" }
     $n=Read-Host 'Numero de respaldo a restaurar, o Enter para salir'
     if ($n -notmatch '^\d+$' -or [int]$n -lt 1 -or [int]$n -gt $backups.Count) { return }
+    # Only a file that touches nothing but that key is imported.
+    $keys=@(Get-Content -LiteralPath $backups[[int]$n-1].FullName | Where-Object { $_ -match '^\s*\[' })
+    $inside='^\[-?'+[regex]::Escape(($script:WaaSKey -replace '^HKLM\\','HKEY_LOCAL_MACHINE\'))+'(\\[^\]]*)?\]\s*$'
+    if (-not $keys.Count -or @($keys | Where-Object { $_ -notmatch $inside }).Count) { Say 'El archivo modifica otras claves; no se importa.' Red; return }
     if ((Invoke-Reg @('import',$backups[[int]$n-1].FullName)) -eq 0) { Say 'Respaldo restaurado. Reiniciar.' Green } else { Say 'No se pudo restaurar.' Red }
 }
 

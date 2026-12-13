@@ -1,6 +1,6 @@
 # TECNOFIX - Start menu with the installed programs. Replaces what was pinned; the user can change it afterwards.
 [CmdletBinding()]
-param([switch]$ListOnly,[switch]$PassThru,[switch]$PauseAtEnd)
+param([switch]$ListOnly,[switch]$PassThru,[switch]$PauseAtEnd,[string]$UserSid)
 $ErrorActionPreference='Stop'
 function Say([string]$Text,[string]$Color='Gray') { Write-Host $Text -ForegroundColor $Color }
 function Stop-Here([string]$State,[string]$Detail) {
@@ -118,9 +118,10 @@ if (-not $ListOnly) {
     if (-not ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         $exe=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
         try {
-            $p=Start-Process -FilePath $exe -ArgumentList ('-NoLogo -NoProfile -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -PauseAtEnd') -Verb RunAs -Wait -PassThru
+            $p=Start-Process -FilePath $exe -ArgumentList ('-NoLogo -NoProfile -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -PauseAtEnd -UserSid '+$identity.User.Value) -Verb RunAs -Wait -PassThru
             exit $p.ExitCode
         } catch { Say 'No se concedieron permisos de administrador.' Red; if ($PauseAtEnd) { [void](Read-Host 'Enter para volver') }; exit 1 }
     }
 }
+if ($UserSid -and $UserSid -ne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) { Stop-Here 'AVISO' 'Se pidio permiso con otra cuenta: iniciar sesion con la cuenta del cliente y repetir.'; exit 1 }
 Set-StartLayout

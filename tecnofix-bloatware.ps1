@@ -1,6 +1,6 @@
 # TECNOFIX - preinstalled programs. -Auto removes the safe list without asking (new PCs); without it, a marked list is shown first.
 [CmdletBinding()]
-param([switch]$ListOnly,[switch]$Auto,[switch]$PassThru,[switch]$PauseAtEnd)
+param([switch]$ListOnly,[switch]$Auto,[switch]$PassThru,[switch]$PauseAtEnd,[string]$UserSid)
 $ErrorActionPreference='Stop'
 function Say([string]$Text,[string]$Color='Gray') { Write-Host $Text -ForegroundColor $Color }
 
@@ -11,7 +11,7 @@ $antivirus='mcafee|webadvisor|norton|avast|\bavg\b|trend micro|kaspersky|\beset\
 # Games, promotions and trial offers.
 $promo='wildtangent|candy crush|bubble witch|king\.com|booking|expressvpn|dropbox.*(promo|offer)|giftbox|promotion|jumpstart|welcome|solitaire|app ?explorer|app ?deals|forge ?of ?empires'
 # Preinstalled on new PCs, but possibly installed on purpose on a PC already in use.
-$social='tiktok|facebook|instagram|disney|linkedin|spotify|netflix|prime ?video|amazon(?!.*corretto)'
+$social='tiktok|facebook|instagram|disney|linkedin|spotify|netflix|prime ?video|amazon(?!.*(corretto|workspaces|\baws\b))'
 # Removed without asking only for these brands: other antivirus are usually chosen by the user.
 $autoAntivirus='mcafee|webadvisor|norton'
 # Often bought or holding user data: listed, never removed on its own.
@@ -83,6 +83,10 @@ function Get-Installed {
         $group=Get-StoreGroup $name $true
         if ($group -ne 'Proteger') { [pscustomobject]@{Name=$name;Publisher='';Group=$group;Kind='Provisioned';Id=$provisioned[$name].PackageName;Msi=$false;Command='';PerUser=$false;Key=''} }
     }
+}
+function Test-OneNoteData {
+    $folder=Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.Office.OneNote_8wekyb3d8bbwe\LocalState\AppData\Local\OneNote'
+    return [bool]@(Get-ChildItem -LiteralPath $folder -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1).Count
 }
 # A signed-in account usually means the subscription is being paid.
 function Test-OfficeSignIn { @(Get-ChildItem -LiteralPath 'HKCU:\Software\Microsoft\Office\16.0\Common\Identity\Identities' -ErrorAction SilentlyContinue).Count -gt 0 }
@@ -165,10 +169,16 @@ if (-not $ListOnly) {
     if (-not ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         $exe=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
         try {
-            $p=Start-Process -FilePath $exe -ArgumentList ('-NoLogo -NoProfile -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -PauseAtEnd') -Verb RunAs -Wait -PassThru
+            $p=Start-Process -FilePath $exe -ArgumentList ('-NoLogo -NoProfile -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -PauseAtEnd -UserSid '+$identity.User.Value) -Verb RunAs -Wait -PassThru
             exit $p.ExitCode
         } catch { Say 'No se concedieron permisos de administrador.' Red; if ($PauseAtEnd) { [void](Read-Host 'Enter para volver') }; exit 1 }
     }
+}
+# Elevated with another account, the list and the removals would be that account's.
+if ($UserSid -and $UserSid -ne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) {
+    Say 'Se pidio permiso con otra cuenta: iniciar sesion con la cuenta del cliente (administradora) y repetir.' Red
+    if ($PauseAtEnd) { [void](Read-Host 'Enter para volver') }
+    exit 1
 }
 Say "`nRevisando programas preinstalados..." Cyan
 $all=@(Get-Installed)
@@ -218,8 +228,13 @@ $sections=@(
 $list=@()
 foreach ($section in $sections) {
     foreach ($item in @($all | Where-Object Group -eq $section[0] | Sort-Object Name)) {
-        $note=if ($section[0] -eq 'OfficeFabrica' -and $signedIn) {'  (HAY UNA CUENTA INICIADA: puede estar pagado)'} else {''}
-        $list+=[pscustomobject]@{Text=("{0}  {1}{2}" -f $item.Name,$item.Publisher,$note);Group=$section[1];Checked=($section[0] -notin @('Otro','WindowsOpcional','Fabricante'));Help=$(if ("$($item.Name)" -match 'OneNote') {'OneNote: las notas locales que no esten sincronizadas se pierden.'} elseif ("$($item.Name)" -match 'OutlookForWindows|communicationsapps') {'Si el cliente usa este programa de correo, desmarcarlo.'} else {''});Item=$item}
+        # Marked only when it is certainly unused: what may be paid for or hold data needs a decision.
+        $note=''
+        if ($section[0] -eq 'OfficeFabrica' -and $signedIn) { $note='  (HAY UNA CUENTA INICIADA: puede estar pagado)' }
+        elseif ($section[0] -eq 'Antivirus' -and $item.Name -notmatch $autoAntivirus) { $note='  (puede estar pago)' }
+        elseif ($section[0] -eq 'Usuario') { $note='  (puede ser comprado o tener datos)' }
+        elseif ($item.Name -match 'Office\.OneNote' -and (Test-OneNoteData)) { $note='  (FUE USADO: puede tener notas sin sincronizar)' }
+        $list+=[pscustomobject]@{Text=("{0}  {1}{2}" -f $item.Name,$item.Publisher,$note);Group=$section[1];Checked=($section[0] -notin @('Otro','WindowsOpcional','Fabricante') -and -not $note);Help=$(if ("$($item.Name)" -match 'OneNote') {'OneNote: las notas locales que no esten sincronizadas se pierden.'} elseif ("$($item.Name)" -match 'OutlookForWindows|communicationsapps') {'Si el cliente usa este programa de correo, desmarcarlo.'} else {''});Item=$item}
     }
 }
 $protected=@($all | Where-Object Group -eq 'Proteger').Count
@@ -235,6 +250,7 @@ else {
     else {
         # Uninstallers that may need a click go first.
         $chosen=@($chosen | Sort-Object @{Expression={ if ($_.Group -eq 'Antivirus') {0} elseif ($_.Kind -eq 'Programa' -and -not $_.Msi) {1} else {2} }},Name)
+        Say "`nSe van a quitar $($chosen.Count): $(($chosen | ForEach-Object Name) -join ', ')" Cyan
         foreach ($c in $chosen) {
             Say "`n$($c.Name)..." Cyan
             try { $state=Uninstall-Item $c } catch { $state="error: $($_.Exception.Message)" }

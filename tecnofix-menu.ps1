@@ -98,7 +98,7 @@ function Test-LinkedOneDrive {
     return [bool]((Test-OneDriveInstalled) -and (Test-OneDriveLinked))
 }
 # On a PC in use the Windows apps are removed only from the marked list, never by the optimisation.
-function Get-InUseTweaks { @(& $engine -ListTweaks | Where-Object { $_.Rank -le 2 -and -not $_.Appx } | ForEach-Object Id) }
+function Get-InUseTweaks { @(& $engine -ListTweaks | Where-Object { $_.Rank -le 2 -and -not $_.Appx -and $_.Id -ne 'onedrive' } | ForEach-Object Id) }
 function Restart-Question { Yes 'Reiniciar automaticamente si hace falta (guardar documentos, conectar el cargador)' $true }
 function Start-Plan([string[]]$Lines) {
     Write-Host "`nSe va a ejecutar, en este orden:" -ForegroundColor Cyan
@@ -141,7 +141,9 @@ function Run-NewPc {
 function Run-Maintenance {
     $steps=@(
         Step-Item 'uninstall' 'Quitar programas que sobran (se muestra la lista)' $true 'Aparece la lista marcada y se desmarca lo que el cliente quiera conservar.'
-        Step-Item 'optimize' 'Optimizar (nivel intermedio)' $true 'No desinstala apps (eso se elige en la lista). OneDrive vinculado se conserva.'
+        Step-Item 'optimize' 'Optimizar (nivel intermedio)' $true 'No desinstala apps (eso se elige en la lista) ni toca OneDrive.'
+        Step-Item 'optimizeask' 'Elegir las optimizaciones una por una' $false 'Abre la lista; solo tiene efecto si Optimizar esta marcado.'
+        Step-Item 'onedrive' 'Desactivar OneDrive trayendo los archivos al equipo' $false 'Descarga lo que este en la nube, mueve Escritorio, Documentos, Imagenes y demas al equipo, y desvincula.'
         Step-Item 'cleanup' 'Borrar temporales viejos' $true 'Temporales del usuario con mas de 48 horas.'
         Step-Item 'updates' 'Actualizar Windows y controladores' $false 'Puede tardar bastante.'
         Step-Item 'apps' 'Instalar o actualizar Chrome, Sumatra PDF, VLC y 7-Zip' $false 'Instala los que falten y actualiza los demas.'
@@ -152,18 +154,24 @@ function Run-Maintenance {
     $chosen=@(Select-Steps $steps 'MANTENIMIENTO - [X] = se hace')
     if (-not $chosen.Count) { return }
     $do=@{drivers=$true}; foreach ($s in $chosen) { $do[$s.Id]=$true }
-    $engineWork=$do.optimize -or $do.cleanup -or $do.updates -or $do.apps
+    $engineWork=$do.optimize -or $do.cleanup -or $do.updates -or $do.apps -or $do.onedrive
     if (-not ($engineWork -or $do.uninstall -or $do.trace)) { Write-Host 'No se eligio nada para ejecutar.' -ForegroundColor Yellow; Wait-Key; return }
-    if (-not (Start-Plan @($chosen | Where-Object { $_.Id -ne 'defaults' -or $do.apps } | ForEach-Object Text))) { return }
+    if (-not (Start-Plan @($chosen | Where-Object { ($_.Id -ne 'defaults' -or $do.apps) -and $_.Id -ne 'optimizeask' } | ForEach-Object Text))) { return }
     if ($do.uninstall) { Invoke-Tool 'tecnofix-bloatware.ps1' }
     $rc=0
     if ($engineWork) {
-        $a=@(Get-EngineArgs $do)
+        $ids=@()
         if ($do.optimize) {
             $ids=@(Get-InUseTweaks)
-            if (Test-LinkedOneDrive) { Write-Host 'OneDrive tiene una cuenta vinculada: se conserva.' -ForegroundColor Yellow; $ids=@($ids | Where-Object { $_ -ne 'onedrive' }); $a+='-KeepOneDrive' }
-            $a+=@('-Tweaks',($ids -join ','))
+            if ($do.optimizeask) {
+                $list=@(& $engine -ListTweaks | Where-Object { -not $_.Appx -and $_.Id -ne 'onedrive' } | ForEach-Object { Step-Item $_.Id $_.Name ($ids -contains $_.Id) $_.Explain 'Optimizaciones' })
+                $ids=@(Select-Steps $list 'OPTIMIZACIONES - [X] = se aplica' | ForEach-Object Id)
+            }
         }
+        if ($do.onedrive) { $ids+='onedrive' }
+        $do.optimize=[bool]$ids.Count
+        $a=@(Get-EngineArgs $do)
+        if ($ids.Count) { $a+=@('-Tweaks',($ids -join ',')) }
         Invoke-Engine $a
         $rc=$script:EngineCode
     }
@@ -174,7 +182,7 @@ function Run-Maintenance {
     Wait-Key
 }
 function Run-Tweaks([string[]]$Ids) {
-    if ($Ids -contains 'onedrive' -and (Test-LinkedOneDrive) -and -not (Yes 'OneDrive tiene una cuenta vinculada. Quitarlo igual')) { $Ids=@($Ids | Where-Object { $_ -ne 'onedrive' }) }
+    if ($Ids -contains 'onedrive' -and (Test-LinkedOneDrive) -and -not (Yes 'OneDrive tiene una cuenta vinculada. Traer sus archivos al equipo y desactivarlo')) { $Ids=@($Ids | Where-Object { $_ -ne 'onedrive' }) }
     if (-not $Ids.Count) { Write-Host 'No se eligio ninguna.' -ForegroundColor Yellow; Wait-Key; return }
     $a=@('-SkipApps','-Office','None','-SkipUpdates','-Tweaks',($Ids -join ','))
     if (-not @($Ids | Where-Object { $_ -ne 'temporales' }).Count) { $a+='-SkipOptimization' }
@@ -217,6 +225,13 @@ function Run-InstallOffice {
     Wait-Key
 }
 function Run-Updates { $a=@('-UpdatesOnly'); if (Restart-Question) { $a+='-AutoRestart' }; Invoke-Engine $a; Wait-Key }
+function Run-OneDrive {
+    Write-Host 'Descarga lo que este solo en la nube, desinstala OneDrive, mueve Escritorio, Documentos, Imagenes y demas al equipo y lo desvincula.' -ForegroundColor Cyan
+    Write-Host 'Antes: cerrar los archivos abiertos y tener OneDrive sincronizado y con Internet.' -ForegroundColor Yellow
+    if (-not (Yes 'Empezar')) { return }
+    Invoke-Engine @('-SkipApps','-Office','None','-SkipUpdates','-SkipCleanup','-Tweaks','onedrive')
+    Wait-Key
+}
 function Run-Temp { Invoke-Engine @('-SkipApps','-Office','None','-SkipUpdates','-SkipOptimization'); Wait-Key }
 function Show-Plan {
     Write-Host 'Revisando el equipo (la busqueda de actualizaciones puede tardar)...' -ForegroundColor Cyan
@@ -258,7 +273,7 @@ function Run-Pending {
         if ($onlyOneDrive) { $a+=@('-Tweaks',$(if ($do.cleanup) {'onedrive,temporales'} else {'onedrive'})) }
         elseif ($do.optimize) {
             $ids=@(Get-InUseTweaks)
-            if (-not $do.onedrive) { $ids=@($ids | Where-Object { $_ -ne 'onedrive' }); $a+='-KeepOneDrive' }
+            if ($do.onedrive) { $ids+='onedrive' }
             $a+=@('-Tweaks',($ids -join ','))
         }
         Invoke-Engine $a
@@ -288,7 +303,7 @@ function Invoke-NewPcChoice([string]$Id) {
     }
 }
 function Invoke-MaintenanceChoice([string]$Id) {
-    switch ($Id) { 'auto' { Run-Maintenance } 'remove' { Run-Remove } 'updates' { Run-Updates } 'temp' { Run-Temp } 'pending' { Run-Pending } }
+    switch ($Id) { 'auto' { Run-Maintenance } 'onedrive' { Run-OneDrive } 'remove' { Run-Remove } 'updates' { Run-Updates } 'temp' { Run-Temp } 'pending' { Run-Pending } }
 }
 function Invoke-OptimizationChoice([string]$Id) {
     if ($Id -eq 'auto') { Run-TweakList } else { Run-TweakLevel ([int]$Id) }
@@ -362,6 +377,7 @@ $categories=[ordered]@{
         Item 'remove' 'Quitar programas' 'Lista marcada: se desmarca lo que se conserva.'
         Item 'updates' 'Actualizar Windows y controladores' 'Solo actualizaciones.'
         Item 'temp' 'Borrar temporales viejos' 'Temporales del usuario con mas de 48 horas.'
+        Item 'onedrive' 'Desactivar OneDrive y traer los archivos' 'Mueve todo a las carpetas del equipo, fuera de la sincronizacion, y desvincula la cuenta.'
         Item 'pending' 'Completar lo que falta' 'Revisa el equipo y ofrece unicamente lo pendiente.')}
     'optimization'=@{Title='Optimizacion';Help='Por niveles o una por una.';Handler='Invoke-OptimizationChoice';Items=@(
         Item 'auto' 'AUTOMATICO: elegir varias y aplicarlas juntas' 'Lista con explicacion de cada una. Arranca marcado el nivel intermedio.'
